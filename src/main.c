@@ -43,7 +43,7 @@ static int count_maps(const char *dir) {
 
 int main(void) {
     static const char *required_dirs[] = {
-        "Backdrop", "Battle", "Battle2", "BattleCharSet", "BattleWeapon",
+        "Backdrop", "Battle", "BattleCharSet", "BattleWeapon",
         "CharSet", "ChipSet", "FaceSet", "GameOver", "Monster", "Music",
         "Panorama", "Picture", "Sound", "System", "System2", "Title"
     };
