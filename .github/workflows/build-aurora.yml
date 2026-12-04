@@ -1,4 +1,3 @@
-
 name: Build OFF for AuroraOS
 
 on:
@@ -14,12 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:20260610
+    env:
+      OFF_GAME_DATA_URL: ${{ secrets.OFF_GAME_DATA_URL }}
     steps:
       - name: Prepare the remote build environment
         shell: bash
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 git ca-certificates
+          apt-get install -y --no-install-recommends python3 git ca-certificates curl unzip zip
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
 
@@ -30,20 +31,44 @@ jobs:
         shell: bash
         run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
 
-      - name: Build the AuroraOS app
+      - name: Fetch and validate the original OFF game data
         shell: bash
         run: |
+          set -euo pipefail
+          if [ -z "${OFF_GAME_DATA_URL:-}" ]; then
+            echo "::error::Repository secret OFF_GAME_DATA_URL is not set. It must be a direct-download URL for the original OFF.zip archive."
+            exit 1
+          fi
+          curl --fail --location --retry 3 --output OFF.zip "$OFF_GAME_DATA_URL"
+          unzip -tq OFF.zip
+          test -s OFF.fr/RPG_RT.ldb
+          test -s OFF.fr/RPG_RT.lmt
+          test -s OFF.fr/Map0001.lmu
+
+      - name: Build the AuroraOS app and assemble the SD-card package
+        shell: bash
+        run: |
+          set -euo pipefail
           export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
           mkdir -p AuroraOS/OFF_Port
           cp -R src/. AuroraOS/OFF_Port/
           cd AuroraOS
           python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O 2
           test -s "$GITHUB_WORKSPACE/OFF.bin"
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p package/SD/Aurora/Apps/C/OFF
+          cp OFF.bin package/SD/Aurora/Apps/C/OFF.bin
+          cp -R OFF.fr package/SD/Aurora/Apps/C/OFF/
+          (
+            cd package
+            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-SD-Package.zip" SD
+          )
+          test -s OFF-AuroraOS-SD-Package.zip
 
-      - name: Upload the Aurora app
+      - name: Upload the complete SD-card package
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-build
-          path: OFF.bin
+          name: OFF-AuroraOS-SD-Package
+          path: OFF-AuroraOS-SD-Package.zip
           if-no-files-found: error
           retention-days: 14
