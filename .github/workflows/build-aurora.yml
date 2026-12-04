@@ -36,7 +36,7 @@ jobs:
               missing=1
             fi
           done
-          for dir in Backdrop Battle Battle2 BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title; do
+          for dir in Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title; do
             if [ ! -d "$dir" ]; then
               echo "::error file=$dir::Expected OFF asset folder is missing from the repository root."
               missing=1
@@ -52,7 +52,13 @@ jobs:
             exit 1
           fi
           echo "Validated all $map_count map files."
-          asset_count=$(find Backdrop Battle Battle2 BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title -type f | wc -l)
+          music_count=$(find Music -maxdepth 1 -type f | wc -l)
+          if [ "$music_count" -ne 47 ]; then
+            echo "::error::Expected all 47 original OFF music tracks; found $music_count in Music/."
+            exit 1
+          fi
+          echo "Validated all $music_count original music tracks."
+          asset_count=$(find Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title -type f | wc -l)
           echo "Validated $asset_count files across the original asset folders."
 
       - name: Get the official AuroraOS SDK
