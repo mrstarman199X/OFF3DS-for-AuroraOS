@@ -1,0 +1,49 @@
+
+name: Build OFF for AuroraOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:20260610
+    steps:
+      - name: Prepare the remote build environment
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 git ca-certificates
+          echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
+          "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
+
+      - name: Check out this project
+        uses: actions/checkout@v4
+
+      - name: Get the official AuroraOS SDK
+        shell: bash
+        run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
+
+      - name: Build the AuroraOS app
+        shell: bash
+        run: |
+          export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
+          mkdir -p AuroraOS/OFF_Port
+          cp -R src/. AuroraOS/OFF_Port/
+          cd AuroraOS
+          python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O 2
+          test -s "$GITHUB_WORKSPACE/OFF.bin"
+
+      - name: Upload the Aurora app
+        uses: actions/upload-artifact@v4
+        with:
+          name: OFF-AuroraOS-build
+          path: OFF.bin
+          if-no-files-found: error
+          retention-days: 14
