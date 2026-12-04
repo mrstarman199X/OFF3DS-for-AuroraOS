@@ -1,4 +1,4 @@
-name: Build OFF for AuroraOS
+name: Build OFF runner for AuroraOS
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ jobs:
     container:
       image: devkitpro/devkitarm:20260610
     steps:
-      - name: Prepare the remote build environment
+      - name: Prepare remote build environment
         shell: bash
         run: |
           apt-get update
@@ -22,45 +22,14 @@ jobs:
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
 
-      - name: Check out the project
+      - name: Check out runner source
         uses: actions/checkout@v4
 
-      - name: Validate user-supplied OFF translations
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ ! -d game-data ]; then
-            echo "::error::Create game-data/ and place each translation in its own folder inside it."
-            exit 1
-          fi
-
-          mapfile -d '' translations < <(find game-data -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
-          if [ "${#translations[@]}" -eq 0 ]; then
-            echo "::error::No translation folders found. Add one or more folders inside game-data/ (for example game-data/English/)."
-            exit 1
-          fi
-
-          for dir in "${translations[@]}"; do
-            name="$(basename "$dir")"
-            for file in RPG_RT.ldb RPG_RT.lmt Map0001.lmu; do
-              if [ ! -s "$dir/$file" ]; then
-                echo "::error file=$dir/$file::Translation '$name' is missing $file."
-                exit 1
-              fi
-            done
-            map_count=$(find "$dir" -maxdepth 1 -type f -name 'Map*.lmu' | wc -l)
-            if [ "$map_count" -lt 1 ]; then
-              echo "::error file=$dir::No RPG Maker map files were found."
-              exit 1
-            fi
-            echo "Validated '$name' ($map_count map files)."
-          done
-
-      - name: Get the official AuroraOS SDK
+      - name: Get official AuroraOS SDK
         shell: bash
         run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
 
-      - name: Build OFF and assemble the SD-card package
+      - name: Compile runner and assemble SD package
         shell: bash
         run: |
           set -euo pipefail
@@ -73,39 +42,24 @@ jobs:
 
           cd "$GITHUB_WORKSPACE"
           app_root="package/SD/Aurora/Apps/C"
-          data_root="$app_root/OFF"
-          mkdir -p "$data_root"
-
-          # Preserve every supplied translation folder name.
-          mapfile -d '' translations < <(find game-data -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
-          for dir in "${translations[@]}"; do
-            name="$(basename "$dir")"
-            mkdir -p "$data_root/$name"
-            cp -a "$dir/." "$data_root/$name/"
-          done
-
+          mkdir -p "$app_root"
           cp OFF.bin "$app_root/OFF.bin"
-          {
-            echo "OFF for AuroraOS - SD card package"
-            echo "Translation folders included:"
-            for dir in "${translations[@]}"; do
-              printf '%s\n' " - $(basename "$dir")"
-            done
-            echo
-            echo "Install the contents of SD/ to the root of your 3DS SD card."
-          } > package/BUILD_INFO.txt
-
+          cat > package/BUILD_INFO.txt <<'INFO'
+          OFF for AuroraOS - runner-only SD package
+          Install the contents of SD/ to the root of the 3DS SD card.
+          OFF game data is supplied separately and is not part of this build.
+          INFO
           (
             cd package
-            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-SD-Package.zip" SD BUILD_INFO.txt
+            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-Runner.zip" SD BUILD_INFO.txt
           )
-          test -s OFF-AuroraOS-SD-Package.zip
-          du -h OFF-AuroraOS-SD-Package.zip
+          test -s OFF-AuroraOS-Runner.zip
+          du -h OFF-AuroraOS-Runner.zip
 
-      - name: Upload the SD-card package
+      - name: Upload runner package
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-SD-Package
-          path: OFF-AuroraOS-SD-Package.zip
+          name: OFF-AuroraOS-Runner
+          path: OFF-AuroraOS-Runner.zip
           if-no-files-found: error
           retention-days: 14
