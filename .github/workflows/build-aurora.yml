@@ -36,7 +36,7 @@ jobs:
               missing=1
             fi
           done
-          for dir in Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Panorama Picture Sound System System2 Title; do
+          for dir in Backdrop Battle Battle2 BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title; do
             if [ ! -d "$dir" ]; then
               echo "::error file=$dir::Expected OFF asset folder is missing from the repository root."
               missing=1
