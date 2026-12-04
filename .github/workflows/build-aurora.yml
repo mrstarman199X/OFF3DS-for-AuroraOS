@@ -22,50 +22,45 @@ jobs:
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
 
-      - name: Check out this project and game data
+      - name: Check out the project
         uses: actions/checkout@v4
 
-      - name: Validate the original OFF game data in the repository root
+      - name: Validate user-supplied OFF translations
         shell: bash
         run: |
           set -euo pipefail
-          missing=0
-          for file in RPG_RT.ldb RPG_RT.lmt RPG_RT.ini game.ico Map0001.lmu; do
-            if [ ! -s "$file" ]; then
-              echo "::error file=$file::Required OFF game file is missing from the repository root."
-              missing=1
+          if [ ! -d game-data ]; then
+            echo "::error::Create game-data/ and place each translation in its own folder inside it."
+            exit 1
+          fi
+
+          mapfile -d '' translations < <(find game-data -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
+          if [ "${#translations[@]}" -eq 0 ]; then
+            echo "::error::No translation folders found. Add one or more folders inside game-data/ (for example game-data/English/)."
+            exit 1
+          fi
+
+          for dir in "${translations[@]}"; do
+            name="$(basename "$dir")"
+            for file in RPG_RT.ldb RPG_RT.lmt Map0001.lmu; do
+              if [ ! -s "$dir/$file" ]; then
+                echo "::error file=$dir/$file::Translation '$name' is missing $file."
+                exit 1
+              fi
+            done
+            map_count=$(find "$dir" -maxdepth 1 -type f -name 'Map*.lmu' | wc -l)
+            if [ "$map_count" -lt 1 ]; then
+              echo "::error file=$dir::No RPG Maker map files were found."
+              exit 1
             fi
+            echo "Validated '$name' ($map_count map files)."
           done
-          for dir in Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title; do
-            if [ ! -d "$dir" ]; then
-              echo "::error file=$dir::Expected OFF asset folder is missing from the repository root."
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::Upload the complete contents of the French OFF game-data folder directly to the repository root, including RPG_RT.ldb and RPG_RT.lmt, then rerun this workflow."
-            exit 1
-          fi
-          map_count=$(find . -maxdepth 1 -type f -name 'Map*.lmu' | wc -l)
-          if [ "$map_count" -ne 347 ]; then
-            echo "::error::Expected all 347 original map files; found $map_count."
-            exit 1
-          fi
-          echo "Validated all $map_count map files."
-          music_count=$(find Music -maxdepth 1 -type f | wc -l)
-          if [ "$music_count" -ne 47 ]; then
-            echo "::error::Expected all 47 original OFF music tracks; found $music_count in Music/."
-            exit 1
-          fi
-          echo "Validated all $music_count original music tracks."
-          asset_count=$(find Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title -type f | wc -l)
-          echo "Validated $asset_count files across the original asset folders."
 
       - name: Get the official AuroraOS SDK
         shell: bash
         run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
 
-      - name: Build the AuroraOS app and assemble the complete SD-card package
+      - name: Build OFF and assemble the SD-card package
         shell: bash
         run: |
           set -euo pipefail
@@ -75,31 +70,39 @@ jobs:
           cd AuroraOS
           python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O 2
           test -s "$GITHUB_WORKSPACE/OFF.bin"
+
           cd "$GITHUB_WORKSPACE"
-          data_dir="package/SD/Aurora/Apps/C/OFF/OFF.fr"
-          mkdir -p "$data_dir"
-          for item in *; do
-            case "$item" in
-              .github|src|AuroraOS|package|OFF.bin|OFF-AuroraOS-SD-Package.zip|README*|BUILD_INFO.txt)
-                continue
-                ;;
-            esac
-            cp -a "$item" "$data_dir/"
+          app_root="package/SD/Aurora/Apps/C"
+          data_root="$app_root/OFF"
+          mkdir -p "$data_root"
+
+          # Preserve every supplied translation folder name.
+          mapfile -d '' translations < <(find game-data -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
+          for dir in "${translations[@]}"; do
+            name="$(basename "$dir")"
+            mkdir -p "$data_root/$name"
+            cp -a "$dir/." "$data_root/$name/"
           done
-          test -s "$data_dir/RPG_RT.ldb"
-          test -s "$data_dir/RPG_RT.lmt"
-          test -s "$data_dir/Map0001.lmu"
-          mkdir -p package/SD/Aurora/Apps/C
-          cp OFF.bin package/SD/Aurora/Apps/C/OFF.bin
+
+          cp OFF.bin "$app_root/OFF.bin"
+          {
+            echo "OFF for AuroraOS - SD card package"
+            echo "Translation folders included:"
+            for dir in "${translations[@]}"; do
+              printf '%s\n' " - $(basename "$dir")"
+            done
+            echo
+            echo "Install the contents of SD/ to the root of your 3DS SD card."
+          } > package/BUILD_INFO.txt
+
           (
             cd package
-            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-SD-Package.zip" SD
+            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-SD-Package.zip" SD BUILD_INFO.txt
           )
           test -s OFF-AuroraOS-SD-Package.zip
-          echo "Final package size:"
           du -h OFF-AuroraOS-SD-Package.zip
 
-      - name: Upload the complete SD-card package
+      - name: Upload the SD-card package
         uses: actions/upload-artifact@v4
         with:
           name: OFF-AuroraOS-SD-Package
