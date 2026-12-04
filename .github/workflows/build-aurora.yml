@@ -13,39 +13,47 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:20260610
-    env:
-      OFF_GAME_DATA_URL: ${{ secrets.OFF_GAME_DATA_URL }}
     steps:
       - name: Prepare the remote build environment
         shell: bash
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 git ca-certificates curl unzip zip
+          apt-get install -y --no-install-recommends python3 git ca-certificates zip
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
 
-      - name: Check out this project
+      - name: Check out this project and game data
         uses: actions/checkout@v4
+
+      - name: Validate the original OFF game data in the repository root
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for file in RPG_RT.ldb RPG_RT.lmt Map0001.lmu; do
+            if [ ! -s "$file" ]; then
+              echo "::error file=$file::Required OFF game file is missing from the repository root."
+              missing=1
+            fi
+          done
+          for dir in Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Panorama Picture Sound System System2 Title; do
+            if [ ! -d "$dir" ]; then
+              echo "::error file=$dir::Expected OFF asset folder is missing from the repository root."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Upload the complete contents of the French OFF game-data folder directly to the repository root, including RPG_RT.ldb and RPG_RT.lmt, then rerun this workflow."
+            exit 1
+          fi
+          echo "Validated $(find . -maxdepth 1 -type f -name 'Map*.lmu' | wc -l) map files."
+          echo "Validated $(find Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Panorama Picture Sound System System2 Title -type f | wc -l) asset files."
 
       - name: Get the official AuroraOS SDK
         shell: bash
         run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
 
-      - name: Fetch and validate the original OFF game data
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${OFF_GAME_DATA_URL:-}" ]; then
-            echo "::error::Repository secret OFF_GAME_DATA_URL is not set. It must be a direct-download URL for the original OFF.zip archive."
-            exit 1
-          fi
-          curl --fail --location --retry 3 --output OFF.zip "$OFF_GAME_DATA_URL"
-          unzip -tq OFF.zip
-          test -s OFF.fr/RPG_RT.ldb
-          test -s OFF.fr/RPG_RT.lmt
-          test -s OFF.fr/Map0001.lmu
-
-      - name: Build the AuroraOS app and assemble the SD-card package
+      - name: Build the AuroraOS app and assemble the complete SD-card package
         shell: bash
         run: |
           set -euo pipefail
@@ -56,14 +64,28 @@ jobs:
           python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O 2
           test -s "$GITHUB_WORKSPACE/OFF.bin"
           cd "$GITHUB_WORKSPACE"
-          mkdir -p package/SD/Aurora/Apps/C/OFF
+          data_dir="package/SD/Aurora/Apps/C/OFF/OFF.fr"
+          mkdir -p "$data_dir"
+          for item in *; do
+            case "$item" in
+              .github|src|AuroraOS|package|OFF.bin|OFF-AuroraOS-SD-Package.zip|README*|BUILD_INFO.txt)
+                continue
+                ;;
+            esac
+            cp -a "$item" "$data_dir/"
+          done
+          test -s "$data_dir/RPG_RT.ldb"
+          test -s "$data_dir/RPG_RT.lmt"
+          test -s "$data_dir/Map0001.lmu"
+          mkdir -p package/SD/Aurora/Apps/C
           cp OFF.bin package/SD/Aurora/Apps/C/OFF.bin
-          cp -R OFF.fr package/SD/Aurora/Apps/C/OFF/
           (
             cd package
             zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-SD-Package.zip" SD
           )
           test -s OFF-AuroraOS-SD-Package.zip
+          echo "Final package size:"
+          du -h OFF-AuroraOS-SD-Package.zip
 
       - name: Upload the complete SD-card package
         uses: actions/upload-artifact@v4
