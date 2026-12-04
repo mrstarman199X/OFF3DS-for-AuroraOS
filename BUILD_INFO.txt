@@ -1,0 +1,8 @@
+Remote builder: GitHub Actions
+Compiler container: devkitpro/devkitarm:20260610
+AuroraOS SDK: https://github.com/TeamAuroraOS/AuroraOS (cloned at build time)
+Build command: python3 sdk/aurcc.py build OFF_Port -o OFF.bin -O 2
+Output: OFF.bin (AURC AuroraOS C app)
+
+The workflow and app source are provided here. The build has NOT yet been run
+on GitHub, so no compiled binary is claimed or included.
