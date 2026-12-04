@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           missing=0
-          for file in RPG_RT.ldb RPG_RT.lmt Map0001.lmu; do
+          for file in RPG_RT.ldb RPG_RT.lmt RPG_RT.ini game.ico Map0001.lmu; do
             if [ ! -s "$file" ]; then
               echo "::error file=$file::Required OFF game file is missing from the repository root."
               missing=1
@@ -46,8 +46,14 @@ jobs:
             echo "::error::Upload the complete contents of the French OFF game-data folder directly to the repository root, including RPG_RT.ldb and RPG_RT.lmt, then rerun this workflow."
             exit 1
           fi
-          echo "Validated $(find . -maxdepth 1 -type f -name 'Map*.lmu' | wc -l) map files."
-          echo "Validated $(find Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Panorama Picture Sound System System2 Title -type f | wc -l) asset files."
+          map_count=$(find . -maxdepth 1 -type f -name 'Map*.lmu' | wc -l)
+          if [ "$map_count" -ne 347 ]; then
+            echo "::error::Expected all 347 original map files; found $map_count."
+            exit 1
+          fi
+          echo "Validated all $map_count map files."
+          asset_count=$(find Backdrop Battle Battle2 BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Music Panorama Picture Sound System System2 Title -type f | wc -l)
+          echo "Validated $asset_count files across the original asset folders."
 
       - name: Get the official AuroraOS SDK
         shell: bash
