@@ -99,7 +99,8 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
             int w=images[i]->w,h=images[i]->h;
             if(w>slotw-8){h=h*(slotw-8)/w;w=slotw-8;}
             if(h>150){w=w*150/h;h=150;}
-            if(w<1)w=1;if(h<1)h=1;
+            if(w<1)w=1;
+            if(h<1)h=1;
             gfx_image_scaled(SCREEN_TOP,images[i],x+(slotw-w)/2,y,w,h);
         }
         gfx_print(SCREEN_TOP,x+4,184,FONT_SMALL,COLOR_WHITE,"%s",e?e->name:"?");
