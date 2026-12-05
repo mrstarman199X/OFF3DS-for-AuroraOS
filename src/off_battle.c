@@ -81,7 +81,8 @@ static int parse_enemy_actions(const unsigned char *b, size_t at, size_t end,
     }
     return 1;
 }
-\nstatic int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
+
+static int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count, i;
     if (!read_var(b, end, &at, &count) || count > OFF_BATTLE_MAX_ENEMIES)
@@ -112,7 +113,11 @@ static int parse_enemy_actions(const unsigned char *b, size_t at, size_t end,
                 case 0x0b: field_int(b,value,len,&e->exp); break;
                 case 0x0c: field_int(b,value,len,&e->gold); break;
                 case 0x0d: field_int(b,value,len,&e->drop_id); break;
-                case 0x0e: field_int(b,value,len,&e->drop_rate); break;\n                case 0x15: field_int(b,value,len,&e->critical_hit); break;\n                case 0x16: field_int(b,value,len,&e->critical_hit_chance); break;\n                case 0x1a: field_int(b,value,len,&e->miss); break;\n                case 0x2a: if(!parse_enemy_actions(b,value,value+len,e)) return 0; break;
+                case 0x0e: field_int(b,value,len,&e->drop_rate); break;
+                case 0x15: field_int(b,value,len,&e->critical_hit); break;
+                case 0x16: field_int(b,value,len,&e->critical_hit_chance); break;
+                case 0x1a: field_int(b,value,len,&e->miss); break;
+                case 0x2a: if(!parse_enemy_actions(b,value,value+len,e)) return 0; break;
                 default: break;
             }
         }
@@ -199,7 +204,8 @@ static int parse_actor_skills(const unsigned char *b, size_t at, size_t end,
     }
     return 1;
 }
-\nstatic int parse_actor_records(const unsigned char *b, size_t at, size_t end,
+
+static int parse_actor_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count, i;
     if (!read_var(b,end,&at,&count) || count > OFF_BATTLE_MAX_ACTORS) return 0;
@@ -215,7 +221,20 @@ static int parse_actor_skills(const unsigned char *b, size_t at, size_t end,
                 case 0x01: field_string(b,value,len,a->name,sizeof(a->name)); break;
                 case 0x03: field_string(b,value,len,a->character,sizeof(a->character)); break;
                 case 0x07: field_int(b,value,len,&a->initial_level); break;
-                case 0x08: field_int(b,value,len,&a->final_level); break;\n                case 0x09: field_int(b,value,len,&a->critical_hit); break;\n                case 0x0a: field_int(b,value,len,&a->critical_hit_chance); break;\n                case 0x3f: if(!parse_actor_skills(b,value,value+len,a)) return 0; break;\n                case 0x1f: {\n                    int stat,level;\n                    if (len >= 6u*99u*2u) {\n                        for(stat=0;stat<6;stat++) for(level=0;level<99;level++) {\n                            size_t off=value+((size_t)stat*99u+(size_t)level)*2u;\n                            a->parameters[stat][level]=(int16_t)(b[off]|((uint16_t)b[off+1]<<8));\n                        }\n                    }\n                    break;\n                }
+                case 0x08: field_int(b,value,len,&a->final_level); break;
+                case 0x09: field_int(b,value,len,&a->critical_hit); break;
+                case 0x0a: field_int(b,value,len,&a->critical_hit_chance); break;
+                case 0x3f: if(!parse_actor_skills(b,value,value+len,a)) return 0; break;
+                case 0x1f: {
+                    int stat,level;
+                    if (len >= 6u*99u*2u) {
+                        for(stat=0;stat<6;stat++) for(level=0;level<99;level++) {
+                            size_t off=value+((size_t)stat*99u+(size_t)level)*2u;
+                            a->parameters[stat][level]=(int16_t)(b[off]|((uint16_t)b[off+1]<<8));
+                        }
+                    }
+                    break;
+                }
                 default: break;
             }
         }
@@ -243,7 +262,13 @@ static int parse_skill_records(const unsigned char *b, size_t at, size_t end,
                 case 0x0c: field_int(b,value,len,&s->scope); break;
                 case 0x0e: field_int(b,value,len,&s->animation_id); break;
                 case 0x18: field_int(b,value,len,&s->power); break;
-                case 0x15: field_int(b,value,len,&s->physical_rate); break;\n                case 0x16: field_int(b,value,len,&s->magical_rate); break;\n                case 0x17: field_int(b,value,len,&s->variance); break;\n                case 0x19: field_int(b,value,len,&s->hit); break;\n                case 0x14: field_int(b,value,len,&s->reverse_state_effect); break;\n                case 0x2a: s->state_effects=field_bits(b,value,len); break;\n                case 0x2c: s->attribute_effects=field_bits(b,value,len); break;
+                case 0x15: field_int(b,value,len,&s->physical_rate); break;
+                case 0x16: field_int(b,value,len,&s->magical_rate); break;
+                case 0x17: field_int(b,value,len,&s->variance); break;
+                case 0x19: field_int(b,value,len,&s->hit); break;
+                case 0x14: field_int(b,value,len,&s->reverse_state_effect); break;
+                case 0x2a: s->state_effects=field_bits(b,value,len); break;
+                case 0x2c: s->attribute_effects=field_bits(b,value,len); break;
                 case 0x1f: field_int(b,value,len,&s->affect_hp); break;
                 case 0x20: field_int(b,value,len,&s->affect_sp); break;
                 case 0x21: field_int(b,value,len,&s->affect_attack); break;
@@ -281,7 +306,8 @@ static int parse_item_records(const unsigned char *b, size_t at, size_t end,
                 case 0x23: field_int(b,value,len,&it->recover_sp); break;
                 case 0x26: field_int(b,value,len,&it->ko_only); break;
                 case 0x35: field_int(b,value,len,&it->skill_id); break;
-                case 0x40: it->state_set=field_bits(b,value,len); break;\n                case 0x43: field_int(b,value,len,&it->state_chance); break;
+                case 0x40: it->state_set=field_bits(b,value,len); break;
+                case 0x43: field_int(b,value,len,&it->state_chance); break;
                 default: break;
             }
         }
@@ -320,7 +346,8 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
     long size;
     unsigned char *b;
     size_t at = 12;
-    int got_actors=0, got_skills=0, got_items=0, got_states=0;\n    int got_enemies = 0, got_troops = 0;
+    int got_actors=0, got_skills=0, got_items=0, got_states=0;
+    int got_enemies = 0, got_troops = 0;
     if (!game_dir || !out) return 0;
     memset(out, 0, sizeof(*out));
     if (snprintf(path,sizeof(path),"%s/RPG_RT.ldb",game_dir) >= (int)sizeof(path))
@@ -346,7 +373,19 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
         int rc = field_next(b,(size_t)size,&at,&id,&value,&len);
         if (rc == 2) break;
         if (rc != 1) { free(b); return 0; }
-        if (id == 0x0b) {\n            if (!parse_actor_records(b,value,value+len,out)) { free(b); return 0; }\n            got_actors=1;\n        } else if (id == 0x0c) {\n            if (!parse_skill_records(b,value,value+len,out)) { free(b); return 0; }\n            got_skills=1;\n        } else if (id == 0x0d) {\n            if (!parse_item_records(b,value,value+len,out)) { free(b); return 0; }\n            got_items=1;\n        } else if (id == 0x12) {\n            if (!parse_state_records(b,value,value+len,out)) { free(b); return 0; }\n            got_states=1;\n        } else if (id == 0x0e) {
+        if (id == 0x0b) {
+            if (!parse_actor_records(b,value,value+len,out)) { free(b); return 0; }
+            got_actors=1;
+        } else if (id == 0x0c) {
+            if (!parse_skill_records(b,value,value+len,out)) { free(b); return 0; }
+            got_skills=1;
+        } else if (id == 0x0d) {
+            if (!parse_item_records(b,value,value+len,out)) { free(b); return 0; }
+            got_items=1;
+        } else if (id == 0x12) {
+            if (!parse_state_records(b,value,value+len,out)) { free(b); return 0; }
+            got_states=1;
+        } else if (id == 0x0e) {
             if (!parse_enemy_records(b,value,value+len,out)) {
                 free(b); return 0;
             }
@@ -359,7 +398,9 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
         }
     }
     free(b);
-    return got_actors && got_skills && got_items && got_states && got_enemies && got_troops\n        && out->actor_count>0 && out->skill_count>0 && out->item_count>0\n        && out->state_count>0 && out->enemy_count>0 && out->troop_count>0;
+    return got_actors && got_skills && got_items && got_states && got_enemies && got_troops
+        && out->actor_count>0 && out->skill_count>0 && out->item_count>0
+        && out->state_count>0 && out->enemy_count>0 && out->troop_count>0;
 }
 
 const OffBattleEnemy *off_battle_enemy(const OffBattleDatabase *db, int id) {
