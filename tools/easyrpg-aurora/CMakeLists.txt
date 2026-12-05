@@ -17,7 +17,7 @@ endif()
 set(PLAYER_TARGET_PLATFORM "libretro" CACHE STRING "" FORCE)
 set(PLAYER_BUILD_EXECUTABLE OFF CACHE BOOL "" FORCE)
 set(PLAYER_BUILD_LIBLCF ON CACHE BOOL "" FORCE)
-set(PLAYER_AUDIO_BACKEND "OFF" CACHE STRING "" FORCE)
+set(PLAYER_AUDIO_BACKEND "libretro" CACHE STRING "" FORCE)
 set(PLAYER_WITH_FREETYPE OFF CACHE BOOL "" FORCE)
 set(PLAYER_WITH_BAEKMUK OFF CACHE BOOL "" FORCE)
 set(PLAYER_WITH_WQY OFF CACHE BOOL "" FORCE)
@@ -61,6 +61,7 @@ set(AURORA_OS
 
 set(APP_SOURCES
   "${OFF_ROOT}/src/main.c"
+  "${OFF_ROOT}/src/platform/aurora/pthread_shim.c"
   "${AURORA_SDK}/runtime/app_start.s")
 foreach(source IN LISTS AURORA_RUNTIME)
   list(APPEND APP_SOURCES "${AURORA_SDK}/runtime/${source}")
@@ -95,12 +96,18 @@ target_link_options(OFF_Aurora PRIVATE
   "-nostdlib"
   "-Wl,--gc-sections"
   "-Wl,--build-id=none"
-  "-Wl,--no-warn-rwx-segments")
+  "-Wl,--no-warn-rwx-segments"
+  "-Wl,--defsym=__exidx_start=0"
+  "-Wl,--defsym=__exidx_end=0")
+# Keep the link group open across EasyRPG's transitive static libraries.
+# The AuroraOS app is single-threaded and supplies its pthread compatibility
+# functions in pthread_shim.c; the final newlib/C++ archives must be rescanned
+# after liblcf, PNG, fmt and pixman have contributed their references.
 target_link_libraries(OFF_Aurora PRIVATE
-  easyrpg_libretro
   "-Wl,--start-group"
-  stdc++ supc++ c m gcc
-  "-Wl,--end-group")
+  easyrpg_libretro
+  stdc++ supc++ c m gcc)
+set(CMAKE_CXX_STANDARD_LIBRARIES "-Wl,--end-group -lm")
 set_property(TARGET OFF_Aurora PROPERTY LINKER_LANGUAGE CXX)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
