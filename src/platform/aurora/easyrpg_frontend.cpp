@@ -334,16 +334,9 @@ void off_purification_finish(const char *game_dir, bool success) {
     }
     while (app_loop()) {
         const uint32_t keys = hid_keys_down();
-        off_menu_draw_background(game_dir, "PURIFICATION");
-        if (success) {
-            gfx_print(SCREEN_BOTTOM, 18, 76, FONT_BOLD, COLOR_WHITE,
-                      "ADVERSARIES PURIFIED");
-        } else {
-            gfx_print(SCREEN_BOTTOM, 18, 76, FONT_BOLD, COLOR_WHITE,
-                      "PURIFICATION FAILED");
-        }
-        gfx_print(SCREEN_BOTTOM, 18, 198, FONT_SMALL, COLOR_GRAY,
-                  "PRESS A TO CONTINUE");
+        off_patch_draw_textbox("PURIFICATION",
+            {success ? "ADVERSARIES PURIFIED" : "PURIFICATION FAILED"},
+            -1, "PRESS A TO CONTINUE");
         if (keys & KEY_A) return;
     }
 }
@@ -412,6 +405,39 @@ void off_menu_draw_background(const char *game_dir, const char *section) {
     gfx_print(SCREEN_BOTTOM, 18, 20, FONT_BOLD, COLOR_WHITE, "%s", section);
 }
 
+/* The patch manager uses the game's own RPG Maker windowskin and bitmap font.
+   Its lower screen stays black behind one native textbox; the OFF banner is
+   kept clear on the top screen instead of being hidden under a black plate. */
+void off_patch_draw_textbox(const char *title,
+                            const std::vector<std::string> &lines,
+                            int selected = -1,
+                            const char *footer = nullptr) {
+    prep_banner_begin();
+    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+    if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
+    static BitmapRef canvas = Bitmap::Create(320, 240, false);
+    static Window_Base window(4, 8, 312, 224);
+    window.SetVisible(false);
+    window.SetWindowskin(Cache::System());
+    window.SetStretch(true);
+    window.SetBackOpacity(208);
+    window.SetFrameOpacity(255);
+    window.SetContentsOpacity(255);
+    window.SetOpacity(255);
+    window.SetFont(Font::DefaultBitmapFont());
+    window.GetContents()->Clear();
+    window.GetContents()->TextDraw(12, 8, Font::ColorDefault, title);
+    for (size_t i = 0; i < lines.size() && i < 4; ++i) {
+        const std::string line = (static_cast<int>(i) == selected ? "> " : "  ") + lines[i];
+        window.GetContents()->TextDraw(12, 46 + static_cast<int>(i) * 32,
+                                       Font::ColorDefault, line);
+    }
+    if (footer && *footer)
+        window.GetContents()->TextDraw(12, 184, Font::ColorDefault, footer);
+    gfx_clear(SCREEN_BOTTOM, RGB(0, 0, 0));
+    prep_draw_window_to_bottom(window, *canvas);
+}
+
 int off_patch_manager_menu(const char *game_dir) {
     int selected = 0;
     const char *items[] = {"START OFF", "BUILD IMAGE PATCH", "DELETE IMAGE PATCH"};
@@ -419,19 +445,9 @@ int off_patch_manager_menu(const char *game_dir) {
         const uint32_t keys = hid_keys_down();
         if (keys & KEY_UP) selected = (selected + 2) % 3;
         if (keys & KEY_DOWN) selected = (selected + 1) % 3;
-        off_menu_draw_background(game_dir, "OPTIONS");
-        for (int i = 0; i < 3; ++i) {
-            const int y = 62 + i * 38;
-            if (i == selected) {
-                gfx_rect(SCREEN_BOTTOM, 18, y - 5, 284, 28, RGB(38, 8, 8));
-                gfx_rect(SCREEN_BOTTOM, 18, y - 5, 3, 28, RGB(190, 28, 28));
-            }
-            gfx_print(SCREEN_BOTTOM, 30, y, FONT_BOLD,
-                      i == selected ? COLOR_WHITE : COLOR_GRAY,
-                      "%s", items[i]);
-        }
-        gfx_print(SCREEN_BOTTOM, 18, 207, FONT_SMALL, COLOR_GRAY,
-                  "UP/DOWN SELECT     A CONFIRM");
+        off_patch_draw_textbox("OPTIONS",
+            {"START OFF", "BUILD IMAGE PATCH", "DELETE IMAGE PATCH"},
+            selected, "UP/DOWN SELECT   A CONFIRM");
         if (keys & KEY_A) return selected;
         if (keys & KEY_B) return 0;
     }
@@ -441,15 +457,10 @@ int off_patch_manager_menu(const char *game_dir) {
 bool off_confirm_delete_patch(const char *game_dir) {
     while (app_loop()) {
         const uint32_t keys = hid_keys_down();
-        off_menu_draw_background(game_dir, "DELETE IMAGE PATCH");
-        gfx_print(SCREEN_BOTTOM, 18, 62, FONT_REGULAR, COLOR_WHITE,
-                  "Remove the generated image patch?");
-        gfx_print(SCREEN_BOTTOM, 18, 92, FONT_SMALL, COLOR_GRAY,
-                  "Original OFF images and saves stay untouched.");
-        gfx_print(SCREEN_BOTTOM, 18, 145, FONT_BOLD, COLOR_WHITE,
-                  "A: DELETE");
-        gfx_print(SCREEN_BOTTOM, 18, 175, FONT_BOLD, COLOR_GRAY,
-                  "B: CANCEL");
+        off_patch_draw_textbox("DELETE IMAGE PATCH",
+            {"Remove the generated image patch?",
+             "Original images and saves stay untouched.",
+             "A: DELETE", "B: CANCEL"});
         if (keys & KEY_A) return true;
         if (keys & KEY_B) return false;
     }
@@ -459,9 +470,8 @@ bool off_confirm_delete_patch(const char *game_dir) {
 void off_show_patch_result(const char *game_dir, const char *message) {
     while (app_loop()) {
         const uint32_t keys = hid_keys_down();
-        off_menu_draw_background(game_dir, "IMAGE PATCH");
-        gfx_print(SCREEN_BOTTOM, 18, 76, FONT_REGULAR, COLOR_WHITE, "%s", message);
-        gfx_print(SCREEN_BOTTOM, 18, 198, FONT_SMALL, COLOR_GRAY, "PRESS A TO CONTINUE");
+        off_patch_draw_textbox("IMAGE PATCH", {message ? message : ""},
+                                -1, "PRESS A TO CONTINUE");
         if (keys & KEY_A) return;
     }
 }
