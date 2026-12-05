@@ -198,13 +198,22 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
         }
         if(turn) {
             for(i=0;i<foe_n && party[0].alive;i++)if(foes[i].alive) {
-                int crit=0,dmg;
+                int crit=0,dmg,used_skill=0,j;
                 const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,foes[i].id);
                 if(e && e->critical_hit && e->critical_hit_chance>0)
                     crit=random_between(1,e->critical_hit_chance)==1;
-                dmg=basic_damage(&foes[i],&party[0],crit);
-                party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
-                if(!party[0].hp)party[0].alive=0;
+                if(e) for(j=0;j<e->action_count;j++) {
+                    const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[j].skill_id);
+                    if(s && foes[i].sp>=s->sp_cost) {
+                        used_skill=apply_skill(&foes[i],&party[0],s);
+                        if(used_skill)break;
+                    }
+                }
+                if(!used_skill) {
+                    dmg=basic_damage(&foes[i],&party[0],crit);
+                    party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
+                    if(!party[0].hp)party[0].alive=0;
+                }
             }
             party[0].defending=0;turn=0;
         }
