@@ -114,7 +114,7 @@ void draw_slot_screen(int slot, const bool *valid, int selected) {
                   "%c Save %02d   %s", s == selected ? '>' : ' ', s,
                   valid[s] ? "Ready" : "Empty");
     }
-    draw_line(222, "UP/DOWN: SLOT   A: OPEN   B: LAUNCH OFF", COLOR_WHITE);
+    draw_line(222, "UP/DOWN: SLOT   A: OPEN   B: EXIT", COLOR_WHITE);
 }
 
 void draw_editor_screen(const lcf::rpg::Save &save, int actor, int field,
@@ -203,7 +203,7 @@ extern "C" int off_save_editor_run(const char *game_dir) {
             if (keys & KEY_B) {
                 in_editor = false;
                 save.reset();
-                std::snprintf(status, sizeof(status), "Choose another save or press B to launch OFF.");
+                std::snprintf(status, sizeof(status), "Choose another save or press B to exit.");
             }
             if (keys & KEY_UP) field = (field + kFields - 1) % kFields;
             if (keys & KEY_DOWN) field = (field + 1) % kFields;
