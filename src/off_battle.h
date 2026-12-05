@@ -25,7 +25,7 @@ typedef struct {
 } OffBattleMember;
 
 typedef struct {
-    int id, initial_level, final_level;
+    int id, initial_level, final_level, critical_hit, critical_hit_chance;
     char name[64], character[64];
 } OffBattleActor;
 
@@ -68,7 +68,7 @@ extern int off_battle_db_valid;
 
 /* Loads the RPG Maker 2003 combat database directly from RPG_RT.ldb. */
 int off_battle_database_load(const char *game_dir, OffBattleDatabase *out);
-const OffBattleActor *off_battle_actor(const OffBattleDatabase *db, int id);
+int off_battle_run_test(const char *game_dir, int troop_id);\n\nconst OffBattleActor *off_battle_actor(const OffBattleDatabase *db, int id);
 const OffBattleSkill *off_battle_skill(const OffBattleDatabase *db, int id);
 const OffBattleItem *off_battle_item(const OffBattleDatabase *db, int id);
 const OffBattleState *off_battle_state(const OffBattleDatabase *db, int id);
