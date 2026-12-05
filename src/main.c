@@ -59,7 +59,6 @@ static void show_return_screen(void) {
 
 int main(void) {
     char game[640];
-    int attempted=0;
     for(;;) {
         gfx_clear(SCREEN_TOP,RGB(9,10,13));
         gfx_clear(SCREEN_BOTTOM,RGB(9,10,13));
@@ -94,8 +93,6 @@ int main(void) {
             if(hid_keys_down()&KEY_A) break;
             if(hid_keys_down()&KEY_START) return 0;
         }
-        attempted=1;
-        (void)attempted;
     }
     return 0;
 }
