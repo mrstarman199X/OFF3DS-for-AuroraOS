@@ -92,6 +92,19 @@ jobs:
           A future separate full-game build may embed the game data losslessly.
           INFO
           test -s "$app_root/OFF.bin"
+          mkdir -p package/Tools
+          cp tools/Prepare-OFF-Cache.bat tools/Prepare-OFF-Cache.ps1 package/Tools/
+          cat >> package/BUILD_INFO.txt <<'INFO'
+
+          OPTIONAL PERFORMANCE PREPARATION:
+          On Windows, drag your OFF game folder (the one containing RPG_RT.ldb)
+          onto Tools/Prepare-OFF-Cache.bat before copying it to the SD card.
+          This creates lossless .XYZ sidecar cache files for compatible 8-bit
+          indexed PNG assets. Original PNG files are never changed or deleted.
+          The app prefers these preconverted sidecars and falls back to PNG.
+          INFO
+          test -s package/Tools/Prepare-OFF-Cache.bat
+          test -s package/Tools/Prepare-OFF-Cache.ps1
           test -s package/BUILD_INFO.txt
 
       - name: Upload install-ready SD package
