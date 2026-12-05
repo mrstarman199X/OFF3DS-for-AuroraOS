@@ -90,7 +90,7 @@ target_link_options(OFF_Aurora PRIVATE
   "-Wl,--build-id=none"
   "-Wl,--no-warn-rwx-segments")
 target_link_libraries(OFF_Aurora PRIVATE
-  EasyRPG_Player
+  easyrpg_libretro
   "-Wl,--start-group"
   stdc++ supc++ c m gcc
   "-Wl,--end-group")
