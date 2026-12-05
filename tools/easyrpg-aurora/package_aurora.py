@@ -27,7 +27,7 @@ for y in range(48):
 icon_image = crop.convert("RGB").resize((32, 32), Image.Resampling.NEAREST)
 
 # AuroraOS AIC1: 8-byte header followed by 32x32 little-endian RGB565.
-icon = bytearray(b"AIC1\\x00\\x00\\x00\\x00")
+icon = bytearray((65, 73, 67, 49, 0, 0, 0, 0))
 for red, green, blue in icon_image.getdata():
     value = ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
     icon.extend(struct.pack("<H", value))
