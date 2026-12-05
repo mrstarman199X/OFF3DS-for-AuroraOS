@@ -164,18 +164,18 @@ int off_aurora_preprocess_progress(unsigned current, unsigned total) {
     if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 8));
     if (prep_banner_image) gfx_image_scaled(SCREEN_BOTTOM, prep_banner_image, 0, 0, 320, 192);
-    gfx_rect(SCREEN_BOTTOM, 8, 194, 304, 42, RGB(0, 0, 0));
-    gfx_print(SCREEN_BOTTOM, 14, 197, FONT_BOLD, COLOR_WHITE, "BUILDING IMAGE PATCH");
-    gfx_print(SCREEN_BOTTOM, 14, 211, FONT_SMALL, COLOR_WHITE,
+    gfx_rect(SCREEN_BOTTOM, 8, 190, 304, 50, RGB(0, 0, 0));
+    gfx_print(SCREEN_BOTTOM, 14, 192, FONT_BOLD, COLOR_WHITE, "BUILDING IMAGE PATCH");
+    gfx_print(SCREEN_BOTTOM, 14, 207, FONT_SMALL, COLOR_WHITE,
               "%u / %u images", current, total);
-    gfx_print(SCREEN_BOTTOM, 250, 211, FONT_SMALL, COLOR_WHITE, "%u%%", percent);
-    gfx_rect(SCREEN_BOTTOM, 14, 228, 292, 7, RGB(64, 64, 64));
+    gfx_print(SCREEN_BOTTOM, 250, 207, FONT_SMALL, COLOR_WHITE, "%u%%", percent);
+    gfx_rect(SCREEN_BOTTOM, 14, 220, 292, 7, RGB(64, 64, 64));
     const int width = static_cast<int>((292u * percent) / 100u);
-    if (width > 0) gfx_rect(SCREEN_BOTTOM, 14, 228, width, 7, RGB(230, 230, 230));
+    if (width > 0) gfx_rect(SCREEN_BOTTOM, 14, 220, width, 7, RGB(230, 230, 230));
     if (current == 0) {
-        gfx_print(SCREEN_BOTTOM, 14, 240, FONT_SMALL, COLOR_GRAY, "Estimating time...");
+        gfx_print(SCREEN_BOTTOM, 14, 233, FONT_SMALL, COLOR_GRAY, "Estimating time...");
     } else if (current >= total) {
-        gfx_print(SCREEN_BOTTOM, 14, 240, FONT_SMALL, COLOR_WHITE, "Finishing...");
+        gfx_print(SCREEN_BOTTOM, 14, 233, FONT_SMALL, COLOR_WHITE, "Finishing...");
     } else {
         const unsigned long long seconds = (remaining + 999u) / 1000u;
         gfx_print(SCREEN_BOTTOM, 14, 240, FONT_SMALL, COLOR_GRAY,
