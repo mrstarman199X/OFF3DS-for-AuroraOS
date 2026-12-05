@@ -339,6 +339,9 @@ int find_dedan_troop() {
    into the RPG Maker 2003 battle-test path. */
 void OffAuroraInitBattleMode() {
     Game_Battle::battle_test.enabled = true;
+    /* Old 3DS target: preserve the 60 Hz simulation/audio updates while
+       rendering/transferring 30 frames per second to reduce CPU load. */
+    Player::SetFrameSkip(50);
 }
 
 /* Called by Player::CreateGameObjects after the real OFF LDB has loaded. */
