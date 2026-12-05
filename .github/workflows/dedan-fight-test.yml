@@ -1,4 +1,4 @@
-name: Build OFF for AuroraOS (DIY)
+name: Build OFF for AuroraOS (DIY install)
 
 on:
   workflow_dispatch:
