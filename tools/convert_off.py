@@ -19,6 +19,7 @@ ROOT_EXCLUDES = {
 }
 ROOT_FILE_EXCLUDES = {
     ".gitignore", ".gitattributes", ".gitmodules",
+    "README.md", "README_FIRST.txt",
     "RPG_RT.exe", "OggDec.exe", "OggDec.bat", "uninstall.exe",
 }
 OFF_SIGNATURES = (
