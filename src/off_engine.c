@@ -77,9 +77,6 @@ static void parse_event_pages(const unsigned char *b, size_t start, size_t end, 
         }
         }
     }
-    stop_bgm();
-    return 0;
-}
 
 static int load_map(const char *path, OffMap *m) {
     FILE *f = fopen(path, "rb"); long sz; unsigned char *buf; size_t at = 0;
