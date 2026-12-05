@@ -86,7 +86,7 @@ jobs:
           end = 36 + struct.unpack_from("<I", app, 8)[0]
           assert app[end:end + 4] == b"AIC1", "missing OFF frog-mask Home Menu icon"
           assert len(app[end:end + 2056]) == 2056, "truncated AIC1 icon"
-          print("Verified embedded OFF AIC1 Home Menu icon")
+          assert app[end + 2056:end + 2064] == b"OFFPKG01", "missing embedded OFF game data"\n          assert len(app) > end + 2064, "empty embedded game data"\n          print("Verified OFF AIC1 icon and embedded full-game data")
           PY
           cat > package/BUILD_INFO.txt <<'INFO'
           OFF for AuroraOS — Full-game build
@@ -100,10 +100,10 @@ jobs:
             zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-Full-Game.zip" SD BUILD_INFO.txt
           )
 
-      - name: Upload DIY application
+      - name: Upload full-game application
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-DIY
-          path: OFF-AuroraOS-DIY.zip
+          name: OFF-AuroraOS-Full-Game
+          path: OFF-AuroraOS-Full-Game.zip
           if-no-files-found: error
           retention-days: 14
