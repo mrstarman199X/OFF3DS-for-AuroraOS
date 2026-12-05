@@ -34,16 +34,19 @@ static int find_game(const char *base, char *out, size_t cap) {
     }
     closedir(d);
     if (valid_game(base)) { snprintf(out, cap, "%s", base); return 1; }
+    if (title) gfx_image_free(title);
     return 0;
 }
 
-static void draw_title_art(const char *game_dir) {
+static GfxImage *load_title_art(const char *game_dir) {
     char path[900];
-    GfxImage *img;
-    int w, h, x, y;
     if (snprintf(path, sizeof(path), "%s/Title/off.png", game_dir) >= (int)sizeof(path))
-        return;
-    img = gfx_image_load(path);
+        return 0;
+    return gfx_image_load(path);
+}
+
+static void draw_title_art(const GfxImage *img) {
+    int w, h, x, y;
     if (!img) return;
     /* Contain the original image; never stretch or crop it to fill the screen. */
     if ((long)img->w * 240L > (long)img->h * 400L) {
@@ -53,17 +56,16 @@ static void draw_title_art(const char *game_dir) {
         h = 240;
         w = (int)((long)img->w * 240L / img->h);
     }
-    if (w < 1 || h < 1) { gfx_image_free(img); return; }
+    if (w < 1 || h < 1) { return; }
     x = (400 - w) / 2;
     y = (240 - h) / 2;
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
     gfx_image_scaled(SCREEN_TOP, img, x, y, w, h);
-    gfx_image_free(img);
 }
 
-static void draw_menu(const char *game_dir, int selected, int options) {
+static void draw_menu(const GfxImage *title, int selected, int options) {
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
-    draw_title_art(game_dir);
+    draw_title_art(title);
     gfx_clear(SCREEN_BOTTOM, RGB(9, 10, 13));
     gfx_round_rect(SCREEN_BOTTOM, 8, 8, 304, 224, 6, RGB(22, 24, 29));
     gfx_rect_outline(SCREEN_BOTTOM, 8, 8, 304, 224, 2, RGB(150, 150, 150));
@@ -94,8 +96,12 @@ static void draw_menu(const char *game_dir, int selected, int options) {
 int main(void) {
     char game[800];
     int selected = 0, options = 0, have_game = 0;
+    GfxImage *title = 0;
     if (!off_data_pack_prepare(game, sizeof(game)))
         have_game = find_game(app_dir(), game, sizeof(game));
+    else
+        have_game = 1;
+    if (have_game) title = load_title_art(game);
 
     while (app_loop()) {
         uint32_t keys;
@@ -113,7 +119,7 @@ int main(void) {
             continue;
         }
 
-        draw_menu(game, selected, options);
+        draw_menu(title, selected, options);
         keys = hid_keys_down();
         if (options) {
             if (keys & (KEY_B | KEY_START)) options = 0;
