@@ -39,6 +39,12 @@ static int field_int(const unsigned char *b, size_t at, size_t len, int *out) {
     return 1;
 }
 
+static uint32_t field_bits(const unsigned char *b, size_t at, size_t len) {
+    uint32_t v=0; size_t i, n=len<4?len:4;
+    for(i=0;i<n;i++) v |= (uint32_t)b[at+i] << (8u*i);
+    return v;
+}
+
 static void field_string(const unsigned char *b, size_t at, size_t len,
                          char *out, size_t cap) {
     size_t n = len < cap - 1 ? len : cap - 1;
@@ -218,7 +224,7 @@ static int parse_skill_records(const unsigned char *b, size_t at, size_t end,
                 case 0x0c: field_int(b,value,len,&s->scope); break;
                 case 0x0e: field_int(b,value,len,&s->animation_id); break;
                 case 0x18: field_int(b,value,len,&s->power); break;
-                case 0x19: field_int(b,value,len,&s->hit); break;
+                case 0x15: field_int(b,value,len,&s->physical_rate); break;\n                case 0x16: field_int(b,value,len,&s->magical_rate); break;\n                case 0x17: field_int(b,value,len,&s->variance); break;\n                case 0x19: field_int(b,value,len,&s->hit); break;\n                case 0x14: field_int(b,value,len,&s->reverse_state_effect); break;\n                case 0x2a: s->state_effects=field_bits(b,value,len); break;\n                case 0x2c: s->attribute_effects=field_bits(b,value,len); break;
                 case 0x1f: field_int(b,value,len,&s->affect_hp); break;
                 case 0x20: field_int(b,value,len,&s->affect_sp); break;
                 case 0x21: field_int(b,value,len,&s->affect_attack); break;
@@ -256,7 +262,7 @@ static int parse_item_records(const unsigned char *b, size_t at, size_t end,
                 case 0x23: field_int(b,value,len,&it->recover_sp); break;
                 case 0x26: field_int(b,value,len,&it->ko_only); break;
                 case 0x35: field_int(b,value,len,&it->skill_id); break;
-                case 0x43: field_int(b,value,len,&it->state_chance); break;
+                case 0x40: it->state_set=field_bits(b,value,len); break;\n                case 0x43: field_int(b,value,len,&it->state_chance); break;
                 default: break;
             }
         }
