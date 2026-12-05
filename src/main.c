@@ -57,6 +57,33 @@ static int is_off_asset_directory(const char *name) {
 
 static void add_project(const char *path);
 
+/* The app can index raw OFF folders on first launch. The converter script
+   writes the same format during package creation, but this lets a user copy
+   new OFF translation folders onto the SD card without running a PC tool. */
+static void save_project_index(const char *base) {
+    char index_path[OFF_PATH_CAP];
+    const size_t base_len = strlen(base);
+    FILE *fp;
+    if (snprintf(index_path, sizeof(index_path), "%s/OFF_TRANSLATIONS.idx", base) >=
+        (int)sizeof(index_path)) return;
+    fp = fopen(index_path, "wb");
+    if (!fp) return;
+
+    for (int i = 0; i < project_count; ++i) {
+        const char *relative = NULL;
+        if (strcmp(project_paths[i], base) == 0) {
+            relative = ".";
+        } else if (strncmp(project_paths[i], base, base_len) == 0 &&
+                   project_paths[i][base_len] == '/') {
+            relative = project_paths[i] + base_len + 1;
+        }
+        if (!relative || !safe_relative_path(relative)) continue;
+        fwrite(relative, 1, strlen(relative), fp);
+        fputc('\\n', fp);
+    }
+    fclose(fp);
+}
+
 static int safe_relative_path(const char *path) {
     const char *p = path;
     if (!path || !*path || path[0] == '/' || path[0] == '\\') return 0;
@@ -156,10 +183,13 @@ int off_choose_game_directory(char *out, size_t cap) {
        directory) may be placed directly below the app's data folder. */
     if (!base || !out || cap == 0) return 0;
     project_count = 0;
-    /* The OFF converter writes this index once, avoiding a recursive SD-card
-       directory walk on every launch. Old data sets retain the scan fallback. */
-    if (!load_project_index(base))
+    /* Prefer the prebuilt/on-device index. If absent, discover raw OFF folders
+       once and write the index so later launches avoid recursive SD I/O. */
+    if (!load_project_index(base)) {
         scan_projects(base, 0);
+        if (project_count > 0)
+            save_project_index(base);
+    }
     if (project_count == 0) return 0;
 
     int has_off_signature = valid_off_root(base);
