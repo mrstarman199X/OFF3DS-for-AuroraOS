@@ -30,7 +30,9 @@ retro_frame_time_callback_t frame_time_callback = nullptr;
 const char *system_path = nullptr;
 const char *save_path = nullptr;
 bool dedan_battle_ready = false;
+bool dedan_battle_failed = false;
 bool dedan_profile_ready = false;
+bool dedan_profile_failed = false;
 
 uint32_t key_mask(unsigned id) {
     switch (id) {
@@ -75,6 +77,9 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
         case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
             return true;
+        case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+            if (data) *static_cast<bool *>(data) = false;
+            return data != nullptr;
         case RETRO_ENVIRONMENT_GET_VARIABLE: {
             auto *variable = static_cast<retro_variable *>(data);
             if (!variable) return false;
@@ -214,6 +219,11 @@ void draw_bottom_status() {
     gfx_print(SCREEN_BOTTOM, 10, 34, FONT_SMALL, COLOR_GRAY,
               "DEDAN BATTLE TEST");
 
+    if (dedan_battle_failed) {
+        gfx_print(SCREEN_BOTTOM, 10, 78, FONT_REGULAR, COLOR_WHITE,
+                  "Dedan encounter not found in RPG_RT.ldb");
+        return;
+    }
     if (!Main_Data::game_party || !dedan_battle_ready) {
         gfx_print(SCREEN_BOTTOM, 10, 78, FONT_REGULAR, COLOR_WHITE,
                   "Loading OFF battle data...");
@@ -237,7 +247,10 @@ void draw_bottom_status() {
         ++actor_index;
         if (y > 220) break;
     }
-    if (!dedan_profile_ready)
+    if (dedan_profile_failed)
+        gfx_print(SCREEN_BOTTOM, 10, 214, FONT_SMALL, COLOR_GRAY,
+                  "Actor/item IDs missing; using database test party");
+    else if (!dedan_profile_ready)
         gfx_print(SCREEN_BOTTOM, 10, 214, FONT_SMALL, COLOR_GRAY,
                   "Preparing test party...");
 }
@@ -253,7 +266,11 @@ void OffAuroraInitBattleMode() {
 /* Called by Player::CreateGameObjects after the real OFF LDB has loaded. */
 bool OffAuroraPrepareDedanBattle() {
     const int troop_id = find_dedan_troop();
-    if (!troop_id) return false;
+    if (!troop_id) {
+        dedan_battle_failed = true;
+        Game_Battle::battle_test.enabled = false;
+        return false;
+    }
     Game_Battle::battle_test.troop_id = troop_id;
     dedan_battle_ready = true;
     return true;
@@ -262,7 +279,10 @@ bool OffAuroraPrepareDedanBattle() {
 /* Called by Player::SetupBattleTest after EasyRPG builds its test party.
    Actor and item IDs are resolved from the original LDB. */
 bool OffAuroraApplyDedanProfile() {
-    if (!Main_Data::game_party || !Main_Data::game_actors) return false;
+    if (!Main_Data::game_party || !Main_Data::game_actors) {
+        dedan_profile_failed = true;
+        return false;
+    }
 
     int batter_id = 0, alpha_id = 0;
     int luck_ticket_id = 0, silver_flesh_id = 0, joker_id = 0;
@@ -285,7 +305,10 @@ bool OffAuroraApplyDedanProfile() {
         if (name == "joker") joker_id = static_cast<int>(i);
     }
     if (!batter_id || !alpha_id || !luck_ticket_id ||
-        !silver_flesh_id || !joker_id) return false;
+        !silver_flesh_id || !joker_id) {
+        dedan_profile_failed = true;
+        return false;
+    }
 
     Main_Data::game_party->Clear();
     Main_Data::game_party->AddActor(batter_id);
@@ -301,6 +324,7 @@ bool OffAuroraApplyDedanProfile() {
     Main_Data::game_party->AddItem(silver_flesh_id, 5);
     Main_Data::game_party->AddItem(joker_id, 5);
     dedan_profile_ready = true;
+    dedan_profile_failed = false;
     return true;
 }
 

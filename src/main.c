@@ -55,6 +55,8 @@ int off_find_game_directory(char *out, size_t cap) {
     return 0;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
     return off_easyrpg_application_main();
 }
