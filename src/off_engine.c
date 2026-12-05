@@ -322,17 +322,22 @@ static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy, 
         int a=m->lower[k];
         if(chip) draw_chip_tile(chip,a,xoff+x*TILE_SIZE,y*TILE_SIZE);
         else gfx_rect(SCREEN_TOP,xoff+x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(a,0));
-        {
-            int ei;
-            for(ei=0;ei<m->event_count;ei++) if(m->events[ei].x==mx && m->events[ei].y==my)
-                gfx_rect(SCREEN_TOP,xoff+x*TILE_SIZE+5,y*TILE_SIZE+5,6,6,RGB(240,210,100));
-        }
         if (m->upper && k<m->upper_cells) {
             int b=m->upper[k];
             if(b) {
                 if(chip) draw_chip_tile(chip,b,xoff+x*TILE_SIZE,y*TILE_SIZE);
                 else gfx_rect(SCREEN_TOP,xoff+x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(b,1));
             }
+        }
+    }
+    /* Draw event markers in one pass instead of scanning every event for
+     * every visible tile (up to 375 * 128 comparisons per frame). */
+    for (x = 0; x < m->event_count; ++x) {
+        int ex = m->events[x].x, ey = m->events[x].y;
+        if (ex >= camx && ex < camx + 25 && ey >= camy && ey < camy + 15) {
+            int sx = xoff + (ex - camx) * TILE_SIZE + 5;
+            int sy = (ey - camy) * TILE_SIZE + 5;
+            gfx_rect(SCREEN_TOP, sx, sy, 6, 6, RGB(240,210,100));
         }
     }
     if(player_x>=camx && player_x<camx+25 && player_y>=camy && player_y<camy+15) {
