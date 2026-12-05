@@ -197,6 +197,8 @@ int off_aurora_preprocess_progress(unsigned current, unsigned total) {
     static bool configured = false;
     if (!configured) {
         progress_window.SetVisible(false);
+        progress_window.SetFont(Font::DefaultBitmapFont());
+        progress_window.SetContents(Bitmap::Create(296, 76, false));
         configured = true;
     }
     progress_window.SetX(4);
@@ -302,7 +304,13 @@ bool off_purification_begin(const char *game_dir) {
     if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     static BitmapRef begin_canvas = Bitmap::Create(320, 240, false);
     static Window begin_window;
-    begin_window.SetVisible(false);
+    static bool begin_configured = false;
+    if (!begin_configured) {
+        begin_window.SetVisible(false);
+        begin_window.SetFont(Font::DefaultBitmapFont());
+        begin_window.SetContents(Bitmap::Create(296, 76, false));
+        begin_configured = true;
+    }
     begin_window.SetX(4);
     begin_window.SetY(70);
     begin_window.SetWidth(312);
@@ -460,7 +468,13 @@ void off_patch_draw_textbox(const char *title,
     if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     static BitmapRef canvas = Bitmap::Create(320, 240, false);
     static Window window;
-    window.SetVisible(false);
+    static bool window_configured = false;
+    if (!window_configured) {
+        window.SetVisible(false);
+        window.SetFont(Font::DefaultBitmapFont());
+        window.SetContents(Bitmap::Create(296, 208, false));
+        window_configured = true;
+    }
     window.SetX(4);
     window.SetY(8);
     window.SetWidth(312);
