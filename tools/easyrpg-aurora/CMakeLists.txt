@@ -136,6 +136,7 @@ add_custom_command(TARGET OFF_Aurora POST_BUILD
 set(SAVE_EDITOR_SOURCES
   "${OFF_ROOT}/src/platform/aurora/off_save_editor_main.c"
   "${OFF_ROOT}/src/platform/aurora/off_save_editor.cpp"
+  "${OFF_ROOT}/src/platform/aurora/pthread_shim.c"
   "${AURORA_SDK}/runtime/app_start.s"
   "${CMAKE_CURRENT_LIST_DIR}/app_header_save_editor.s")
 foreach(source IN LISTS AURORA_RUNTIME)
