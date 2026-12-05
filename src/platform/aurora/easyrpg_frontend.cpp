@@ -255,18 +255,28 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
 
     if (width == static_cast<unsigned>(draw_w) &&
         height == static_cast<unsigned>(draw_h)) {
-        /* Normal RPG Maker 2003 frame: no scaling or per-pixel division. */
-        for (int y = 0; y < draw_h; ++y) {
-            const auto *row = reinterpret_cast<const uint32_t *>(
-                bytes + static_cast<size_t>(y) * pitch);
-            for (int x = 0; x < draw_w; ++x) {
-                const uint32_t pixel = row[x];
-                const size_t at =
-                    (static_cast<size_t>(left + x) * 240u +
-                     static_cast<size_t>(239 - (top + y))) * 3u;
-                fb[at + 0] = static_cast<uint8_t>(pixel);
-                fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
-                fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+        /* Normal RPG Maker 2003 frame. AuroraOS stores pixels column-major.
+           8x8 tiles keep each group of source rows in cache while writing
+           contiguous vertical destination runs instead of scattering every
+           output pixel across a 720-byte stride. No scaling/division here. */
+        constexpr int tile = 8;
+        for (int ty = 0; ty < draw_h; ty += tile) {
+            for (int tx = 0; tx < draw_w; tx += tile) {
+                const int ymax = std::min(ty + tile, draw_h);
+                const int xmax = std::min(tx + tile, draw_w);
+                for (int x = tx; x < xmax; ++x) {
+                    for (int y = ty; y < ymax; ++y) {
+                        const auto *row = reinterpret_cast<const uint32_t *>(
+                            bytes + static_cast<size_t>(y) * pitch);
+                        const uint32_t pixel = row[x];
+                        const size_t at =
+                            (static_cast<size_t>(left + x) * 240u +
+                             static_cast<size_t>(239 - (top + y))) * 3u;
+                        fb[at + 0] = static_cast<uint8_t>(pixel);
+                        fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+                        fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+                    }
+                }
             }
         }
     } else {
