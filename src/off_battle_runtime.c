@@ -1,0 +1,224 @@
+/* OFF's native RPG Maker 2003 battle loop (Old 3DS / AuroraOS). */
+#include "off_battle.h"
+#include <aurora_app.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    int id, enemy, hp, sp, max_hp, max_sp;
+    int atk, def, spi, agi, defending, alive;
+    uint32_t states;
+} BattleUnit;
+
+static int clampi(int v,int lo,int hi) { return v<lo?lo:(v>hi?hi:v); }
+static int random_between(int lo,int hi) {
+    if(hi<=lo) return lo;
+    return lo + rand() % (hi-lo+1);
+}
+static int variance(int value,int percent) {
+    int spread;
+    if(percent<=0 || value<=0) return value;
+    spread=percent*value/10;
+    if(spread<1) spread=1;
+    return value+random_between(0,spread)-spread/2;
+}
+static void init_actor(BattleUnit *u,const OffBattleActor *a) {
+    int level=a->initial_level>0?a->initial_level:1;
+    int idx=clampi(level,1,99)-1;
+    memset(u,0,sizeof(*u));
+    u->id=a->id; u->max_hp=a->parameters[0][idx];
+    u->max_sp=a->parameters[1][idx]; u->atk=a->parameters[2][idx];
+    u->def=a->parameters[3][idx]; u->spi=a->parameters[4][idx];
+    u->agi=a->parameters[5][idx];
+    if(u->max_hp<1)u->max_hp=1;
+    u->hp=u->max_hp; u->sp=u->max_sp; u->alive=1;
+}
+static void init_enemy(BattleUnit *u,const OffBattleEnemy *e) {
+    memset(u,0,sizeof(*u)); u->id=e->id; u->enemy=1;
+    u->max_hp=e->max_hp; u->max_sp=e->max_sp;
+    u->atk=e->attack; u->def=e->defense; u->spi=e->spirit; u->agi=e->agility;
+    if(u->max_hp<1)u->max_hp=1;
+    u->hp=u->max_hp; u->sp=u->max_sp; u->alive=1;
+}
+static int basic_damage(const BattleUnit *src,const BattleUnit *dst,int critical) {
+    int damage=src->atk/2-dst->def/4;
+    if(damage<0)damage=0;
+    if(critical)damage*=3;
+    damage=variance(damage,4);
+    if(dst->defending)damage/=2;
+    return damage<0?0:damage;
+}
+static int skill_damage(const BattleUnit *src,const BattleUnit *dst,
+                        const OffBattleSkill *skill) {
+    int damage=skill->power;
+    damage+=skill->physical_rate*src->atk/20;
+    damage+=skill->magical_rate*src->spi/40;
+    if(skill->scope==1 || skill->scope==2 || skill->scope==3) {
+        damage-=skill->physical_rate*dst->def/40;
+        damage-=skill->magical_rate*dst->spi/80;
+    }
+    if(damage<0)damage=0;
+    return variance(damage,skill->variance);
+}
+static int apply_skill(BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s) {
+    int effect, changed=0;
+    if(!s || src->sp<s->sp_cost || !dst || !dst->alive)return 0;
+    src->sp-=s->sp_cost;
+    effect=skill_damage(src,dst,s);
+    if(s->affect_hp) {
+        if(s->power<0)dst->hp=clampi(dst->hp-effect,0,dst->max_hp);
+        else dst->hp=clampi(dst->hp-effect,0,dst->max_hp);
+        changed=1;
+    }
+    if(s->affect_sp) { dst->sp=clampi(dst->sp-effect,0,dst->max_sp); changed=1; }
+    if(s->affect_attack) { dst->atk=clampi(dst->atk-effect,1,9999); changed=1; }
+    if(s->affect_defense) { dst->def=clampi(dst->def-effect,1,9999); changed=1; }
+    if(s->affect_spirit) { dst->spi=clampi(dst->spi-effect,1,9999); changed=1; }
+    if(s->affect_agility) { dst->agi=clampi(dst->agi-effect,1,9999); changed=1; }
+    if(dst->hp==0)dst->alive=0;
+    return changed;
+}
+static void draw_bar(int screen,int x,int y,int w,int h,int value,int max) {
+    int fill=max>0?(w*clampi(value,0,max))/max:0;
+    gfx_rect(screen,x,y,w,h,RGB(45,45,45));
+    if(fill>0)gfx_rect(screen,x,y,fill,h,RGB(210,210,210));
+    gfx_rect_outline(screen,x,y,w,h,1,RGB(125,125,125));
+}
+static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
+                        BattleUnit *party,int party_n,BattleUnit *foes,int foe_n,
+                        GfxImage **images,int selected,int mode,int skill_index) {
+    int i,slotw=400/(foe_n?foe_n:1);
+    gfx_clear(SCREEN_TOP,RGB(10,11,14));
+    gfx_print(SCREEN_TOP,8,6,FONT_SMALL,COLOR_GRAY,"OFF");
+    for(i=0;i<foe_n;i++) {
+        const OffBattleEnemy *e=off_battle_enemy(db,foes[i].id);
+        int x=i*slotw, y=28;
+        if(images[i] && foes[i].alive) {
+            int w=images[i]->w,h=images[i]->h;
+            if(w>slotw-8){h=h*(slotw-8)/w;w=slotw-8;}
+            if(h>150){w=w*150/h;h=150;}
+            if(w<1)w=1;if(h<1)h=1;
+            gfx_image_scaled(SCREEN_TOP,images[i],x+(slotw-w)/2,y,w,h);
+        }
+        gfx_print(SCREEN_TOP,x+4,184,FONT_SMALL,COLOR_WHITE,"%s",e?e->name:"?");
+        draw_bar(SCREEN_TOP,x+4,203,slotw-8,7,foes[i].hp,foes[i].max_hp);
+        gfx_print(SCREEN_TOP,x+4,214,FONT_SMALL,COLOR_GRAY,"%d/%d",foes[i].hp,foes[i].max_hp);
+        if(!foes[i].alive)gfx_print(SCREEN_TOP,x+4,64,FONT_REGULAR,COLOR_GRAY,"PURIFIED");
+    }
+    gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+    gfx_round_rect(SCREEN_BOTTOM,5,5,310,230,5,RGB(26,28,34));
+    gfx_rect_outline(SCREEN_BOTTOM,5,5,310,230,1,RGB(130,130,130));
+    for(i=0;i<party_n;i++) {
+        const OffBattleActor *a=off_battle_actor(db,party[i].id);
+        int y=14+i*34;
+        gfx_print(SCREEN_BOTTOM,14,y,FONT_SMALL,COLOR_WHITE,"%s",a?a->name:"");
+        gfx_print(SCREEN_BOTTOM,175,y,FONT_SMALL,COLOR_WHITE,"HP %d/%d  SP %d",party[i].hp,party[i].max_hp,party[i].sp);
+        draw_bar(SCREEN_BOTTOM,14,y+17,286,6,party[i].hp,party[i].max_hp);
+    }
+    if(mode==0) {
+        const char *opts[4]={"ATTAQUER","COMPETENCES","DEFENDRE","FUIR"};
+        gfx_print(SCREEN_BOTTOM,14,158,FONT_SMALL,COLOR_GRAY,"CHOISIR UNE ACTION");
+        for(i=0;i<4;i++)gfx_print(SCREEN_BOTTOM,18,176+i*14,FONT_SMALL,
+            selected==i?COLOR_WHITE:COLOR_GRAY,"%s %s",selected==i?">":" ",opts[i]);
+    } else if(mode==1) {
+        const OffBattleActor *a=off_battle_actor(db,party[0].id);
+        gfx_print(SCREEN_BOTTOM,14,158,FONT_SMALL,COLOR_WHITE,"COMPETENCES");
+        if(a)for(i=0;i<a->skill_count && i<4;i++) {
+            const OffBattleSkill *s=off_battle_skill(db,a->skills[i]);
+            gfx_print(SCREEN_BOTTOM,18,176+i*14,FONT_SMALL,
+                skill_index==i?COLOR_WHITE:COLOR_GRAY,"%s %s",skill_index==i?">":" ",s?s->name:"?");
+        }
+    } else {
+        gfx_print(SCREEN_BOTTOM,14,166,FONT_REGULAR,COLOR_WHITE,"CHOISIR UNE CIBLE");
+        for(i=0;i<foe_n;i++)gfx_print(SCREEN_BOTTOM,18,186+i*12,FONT_SMALL,
+            selected==i?COLOR_WHITE:COLOR_GRAY,"%s %s",selected==i?">":" ",
+            off_battle_enemy(db,foes[i].id)?off_battle_enemy(db,foes[i].id)->name:"?");
+    }
+    (void)troop;
+}
+int off_battle_run_test(const char *game_dir,int troop_id) {
+    BattleUnit party[1],foes[OFF_BATTLE_MAX_MEMBERS];
+    GfxImage *images[OFF_BATTLE_MAX_MEMBERS]={0};
+    const OffBattleTroop *troop;
+    const OffBattleActor *actor;
+    int party_n=1,foe_n=0,i,selected=0,mode=0,skill_index=0,turn=0,done=0;
+    char path[800];
+    if(!off_battle_db_valid || !off_battle_actor(&off_battle_db,1))return 0;
+    actor=off_battle_actor(&off_battle_db,1);
+    troop=off_battle_troop(&off_battle_db,troop_id);
+    if(!troop)return 0;
+    init_actor(&party[0],actor);
+    for(i=0;i<troop->member_count;i++) {
+        const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,troop->members[i].enemy_id);
+        if(!e || troop->members[i].hidden || foe_n>=OFF_BATTLE_MAX_MEMBERS)continue;
+        init_enemy(&foes[foe_n],e);
+        snprintf(path,sizeof(path),"%s/Monster/%s.png",game_dir,e->graphic);
+        images[foe_n]=gfx_image_load(path);
+        foe_n++;
+    }
+    if(!foe_n)return 0;
+    while(app_loop() && !done) {
+        uint32_t k=hid_keys_down();
+        if(mode==0) {
+            if(k&KEY_UP)selected=(selected+3)%4;
+            if(k&KEY_DOWN)selected=(selected+1)%4;
+            if(k&KEY_A) {
+                if(selected==0)mode=2;
+                else if(selected==1){mode=1;skill_index=0;}
+                else if(selected==2){party[0].defending=1;turn=1;}
+                else {done=1;break;}
+            }
+        } else if(mode==1) {
+            if(k&KEY_B)mode=0;
+            if(k&KEY_UP){if(skill_index>0)skill_index--;}
+            if(k&KEY_DOWN){if(skill_index+1<actor->skill_count)skill_index++;}
+            if(k&KEY_A && actor->skill_count) {
+                const OffBattleSkill *s=off_battle_skill(&off_battle_db,actor->skills[skill_index]);
+                if(s && party[0].sp>=s->sp_cost) {
+                    selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
+                    if(selected<foe_n)apply_skill(&party[0],&foes[selected],s);
+                    turn=1;mode=0;
+                }
+            }
+        } else if(mode==2) {
+            if(k&KEY_B)mode=0;
+            if(k&KEY_LEFT)selected=selected>0?selected-1:0;
+            if(k&KEY_RIGHT)selected=selected+1<foe_n?selected+1:foe_n-1;
+            if(k&KEY_A) {
+                if(foes[selected].alive) {
+                    int crit=actor->critical_hit && actor->critical_hit_chance>0 &&
+                        random_between(1,actor->critical_hit_chance)==1;
+                    int dmg=basic_damage(&party[0],&foes[selected],crit);
+                    foes[selected].hp=clampi(foes[selected].hp-dmg,0,foes[selected].max_hp);
+                    if(!foes[selected].hp)foes[selected].alive=0;
+                    turn=1;mode=0;
+                }
+            }
+        }
+        if(turn) {
+            for(i=0;i<foe_n && party[0].alive;i++)if(foes[i].alive) {
+                int crit=0,dmg;
+                const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,foes[i].id);
+                if(e && e->critical_hit && e->critical_hit_chance>0)
+                    crit=random_between(1,e->critical_hit_chance)==1;
+                dmg=basic_damage(&foes[i],&party[0],crit);
+                party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
+                if(!party[0].hp)party[0].alive=0;
+            }
+            party[0].defending=0;turn=0;
+        }
+        {
+            int alive=0;for(i=0;i<foe_n;i++)alive+=foes[i].alive;
+            if(!alive || !party[0].alive)done=1;
+        }
+        draw_battle(&off_battle_db,troop,party,party_n,foes,foe_n,images,selected,mode,skill_index);
+    }
+    gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+    gfx_print(SCREEN_BOTTOM,14,90,FONT_TITLE,COLOR_WHITE,
+              party[0].alive?"VICTOIRE":"DEFAITE");
+    gfx_print(SCREEN_BOTTOM,14,208,FONT_SMALL,COLOR_GRAY,"A: RETOUR");
+    while(app_loop())if(hid_keys_down()&(KEY_A|KEY_B))break;
+    for(i=0;i<foe_n;i++)if(images[i])gfx_image_free(images[i]);
+    return party[0].alive;
+}
