@@ -189,7 +189,18 @@ static int load_start_position(const char *game_dir, int *map_id, int *px, int *
     return *map_id>0;
 }
 
+/* Cache the database's chipset names once. Re-reading and decoding the
+ * complete RPG_RT.ldb on every map transition is expensive on SD hardware. */
+static char chipset_name_cache[512][64];
+static int chipset_cache_loaded;
+
 static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t cap) {
+    if (wanted > 0 && wanted < 512 && chipset_cache_loaded &&
+        chipset_name_cache[wanted][0]) {
+        snprintf(out,cap,"%s",chipset_name_cache[wanted]);
+        return 1;
+    }
+
     char path[640]; FILE *f; long size; unsigned char *b; size_t at=0;
     snprintf(path,sizeof(path),"%s/RPG_RT.ldb",game_dir);
     f=fopen(path,"rb"); if(!f)return 0;
@@ -223,18 +234,25 @@ static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t
                         }
                         q=fend;
                     }
-                    if((int)rec==wanted && name[0]){
-                        size_t copy_len = strlen(name);
-                        if (copy_len >= cap) copy_len = cap - 1;
-                        memcpy(out, name, copy_len); out[copy_len] = 0;
-                        free(b); return 1;
+                    if(rec>0 && rec<512 && name[0]) {
+                        size_t copy_len=strlen(name);
+                        if(copy_len>=sizeof(chipset_name_cache[rec]))
+                            copy_len=sizeof(chipset_name_cache[rec])-1;
+                        memcpy(chipset_name_cache[rec],name,copy_len);
+                        chipset_name_cache[rec][copy_len]=0;
                     }
                 }
             }
         }
         at=end;
     }
-    free(b); return 0;
+    free(b);
+    chipset_cache_loaded=1;
+    if(wanted>0 && wanted<512 && chipset_name_cache[wanted][0]) {
+        snprintf(out,cap,"%s",chipset_name_cache[wanted]);
+        return 1;
+    }
+    return 0;
 }
 /* D-autotile quadrant layout adapted from EasyRPG Player tilemap_layer.cpp
  * (GPL-3.0-or-later); used to decode RPG Maker 2000/2003 chipset tiles.
@@ -460,8 +478,26 @@ static int run_opening_sequence(const char *game_dir, const OffMap *m, int *map_
 int off_engine_run(const char *game_dir) {
     char path[640], chipname[256], chip_path[900]; OffMap map={0}; GfxImage *chip=0;
     int cx=0,cy=0,map_id=1,player_x=10,player_y=7,intro_done=0;
-    load_start_position(game_dir,&map_id,&player_x,&player_y);
+    gfx_clear(SCREEN_TOP,RGB(8,10,12));
+    gfx_clear(SCREEN_BOTTOM,RGB(17,19,23));
+    gfx_print(SCREEN_TOP,12,18,FONT_TITLE,COLOR_WHITE,"OFF");
+    gfx_print(SCREEN_TOP,12,54,FONT_REGULAR,COLOR_WHITE,"Reading game start position...");
+    gfx_print(SCREEN_BOTTOM,12,18,FONT_SMALL,COLOR_GRAY,"Loading RPG_RT.lmt");
+    gfx_present();
+    if(!load_start_position(game_dir,&map_id,&player_x,&player_y)) {
+        map_id=1; player_x=10; player_y=7;
+        gfx_clear(SCREEN_BOTTOM,RGB(17,19,23));
+        gfx_print(SCREEN_BOTTOM,12,18,FONT_REGULAR,COLOR_WHITE,"Start position unavailable");
+        gfx_print(SCREEN_BOTTOM,12,48,FONT_SMALL,COLOR_GRAY,"Trying Map0001 as a fallback");
+        gfx_present();
+    }
     for (;;) {
+        gfx_clear(SCREEN_TOP,RGB(8,10,12));
+        gfx_clear(SCREEN_BOTTOM,RGB(17,19,23));
+        gfx_print(SCREEN_TOP,12,18,FONT_TITLE,COLOR_WHITE,"OFF");
+        gfx_print(SCREEN_TOP,12,54,FONT_REGULAR,COLOR_WHITE,"Loading map %04d...",map_id);
+        gfx_print(SCREEN_BOTTOM,12,18,FONT_SMALL,COLOR_GRAY,"Reading map and chipset data");
+        gfx_present();
         snprintf(path,sizeof(path),"%s/Map%04d.lmu",game_dir,map_id);
         if (!load_map(path,&map)) {
             /* A partially decoded map may already own layer buffers. Release
