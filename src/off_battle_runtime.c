@@ -65,6 +65,7 @@ static int apply_skill(BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s) 
     int effect, changed=0;
     if(!s || src->sp<s->sp_cost || !dst || !dst->alive)return 0;
     src->sp-=s->sp_cost;
+    if(s->hit>0 && random_between(1,100)>s->hit) return 1;
     effect=skill_damage(src,dst,s);
     if(s->affect_hp) {
         if(s->power<0)dst->hp=clampi(dst->hp-effect,0,dst->max_hp);
@@ -183,7 +184,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                 if(s && party[0].sp>=s->sp_cost) {
                     selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
                     if(selected<foe_n)apply_skill(&party[0],&foes[selected],s);
-                    turn=1;mode=0;
+                    turn=1;mode=0;selected=0;
                 }
             }
         } else if(mode==2) {
@@ -215,12 +216,14 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                     }
                 }
                 if(!used_skill) {
-                    dmg=basic_damage(&foes[i],&party[0],crit);
-                    party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
-                    if(!party[0].hp)party[0].alive=0;
+                    if(!e || random_between(1,100) <= (e->miss?70:90)) {
+                        dmg=basic_damage(&foes[i],&party[0],crit);
+                        party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
+                        if(!party[0].hp)party[0].alive=0;
+                    }
                 }
             }
-            party[0].defending=0;turn=0;selected=0;
+            party[0].defending=0;turn=0;selected=0;selected=0;
         }
         {
             int alive=0;for(i=0;i<foe_n;i++)alive+=foes[i].alive;
