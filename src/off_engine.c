@@ -11,10 +11,13 @@
 #define MAP_LIMIT 512
 #define TILE_SIZE 16
 
+typedef struct { int x,y; char name[40]; } OffEvent;
 typedef struct {
     int width, height, chipset, scroll;
     int16_t *lower, *upper;
     size_t cells, upper_cells;
+    OffEvent events[128];
+    int event_count;
 } OffMap;
 
 static int read_var(const unsigned char *p, size_t n, size_t *at, uint32_t *out) {
@@ -53,6 +56,32 @@ static int load_map(const char *path, OffMap *m) {
         else if (id == 2 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->width=(int)v; }
         else if (id == 3 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->height=(int)v; }
         else if (id == 0x0b && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->scroll=(int)v; }
+        else if (id == 0x51 && len) {
+            uint32_t count=0, n; size_t q=at;
+            if(read_var(buf,end,&q,&count)) {
+                for(n=0;n<count && n<512 && q<end;n++) {
+                    uint32_t record; int ex=-1,ey=-1; char ename[40]="";
+                    if(!read_var(buf,end,&q,&record)) break;
+                    while(q<end) {
+                        uint32_t fid,flen; size_t fend;
+                        if(!read_var(buf,end,&q,&fid)) break;
+                        if(fid==0) break;
+                        if(!read_var(buf,end,&q,&flen)||flen>end-q){q=end;break;}
+                        fend=q+flen;
+                        if(fid==1 && flen) {
+                            size_t take=flen<sizeof(ename)-1?flen:sizeof(ename)-1;
+                            memcpy(ename,buf+q,take); ename[take]=0;
+                        } else if(fid==2 && flen) { size_t z=q; uint32_t v; if(read_var(buf,fend,&z,&v)) ex=(int)v; }
+                        else if(fid==3 && flen) { size_t z=q; uint32_t v; if(read_var(buf,fend,&z,&v)) ey=(int)v; }
+                        q=fend;
+                    }
+                    if(ex>=0 && ey>=0 && m->event_count<128) {
+                        OffEvent *ev=&m->events[m->event_count++];
+                        ev->x=ex; ev->y=ey; strncpy(ev->name,ename,sizeof(ev->name)-1);
+                    }
+                }
+            }
+        }
         else if ((id == 0x47 || id == 0x48) && len >= 2) {
             size_t count = len / 2;
             int16_t *a = (int16_t *)malloc(count * sizeof(int16_t));
@@ -155,6 +184,11 @@ static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy) 
         int a=m->lower[k];
         if(chip) draw_chip_tile(chip,a,xoff+x*TILE_SIZE,y*TILE_SIZE);
         else gfx_rect(SCREEN_TOP,xoff+x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(a,0));
+        {
+            int ei;
+            for(ei=0;ei<m->event_count;ei++) if(m->events[ei].x==mx && m->events[ei].y==my)
+                gfx_rect(SCREEN_TOP,xoff+x*TILE_SIZE+5,y*TILE_SIZE+5,6,6,RGB(240,210,100));
+        }
         if (m->upper && k<m->upper_cells) {
             int b=m->upper[k];
             if(b) {
@@ -166,7 +200,7 @@ static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy) 
     gfx_rect(SCREEN_BOTTOM,0,0,320,240,RGB(17,19,23));
     gfx_print(SCREEN_BOTTOM,10,10,FONT_TITLE,COLOR_WHITE,"OFF - Map Runtime");
     gfx_print(SCREEN_BOTTOM,10,43,FONT_REGULAR,COLOR_WHITE,"Map 0001  |  Chipset %d",m->chipset);
-    gfx_print(SCREEN_BOTTOM,10,67,FONT_SMALL,COLOR_GRAY,"%d x %d tiles",m->width,m->height);
+    gfx_print(SCREEN_BOTTOM,10,67,FONT_SMALL,COLOR_GRAY,"%d x %d tiles | %d events",m->width,m->height,m->event_count);
     gfx_print(SCREEN_BOTTOM,10,104,FONT_SMALL,COLOR_WHITE,"D-Pad: move map view");
     gfx_print(SCREEN_BOTTOM,10,126,FONT_SMALL,COLOR_WHITE,"A: next map   B: quit");
     gfx_print(SCREEN_BOTTOM,10,202,FONT_SMALL,COLOR_GRAY,"FPS %d",app_fps());
