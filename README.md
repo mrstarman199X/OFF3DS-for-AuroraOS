@@ -1,13 +1,38 @@
-# OFF3DS for AuroraOS
+# OFF for AuroraOS
 
-It's OFF but on AuroraOS for 3DS. Primarily targets O3DS
+A native AuroraOS application running the original OFF game through the EasyRPG Player interpreter. The primary target is the Old Nintendo 3DS.
 
 ## Build
 
-The GitHub Actions workflow compiles the runner only. You must provide files yourself though in releases there will be an option for an easier download.
+Push to `dedan-fight-test` or manually run **Build OFF for AuroraOS** from the Actions tab. The workflow cross-compiles EasyRPG Player and packages the full OFF game data from this repository. It publishes `OFF-AuroraOS-Full-Game`; extract the `SD/` contents to the root of the SD card.
 
-Push to `main` or run **Build OFF runner for AuroraOS** from the Actions tab. The workflow builds remotely using the devkitARM container and AuroraOS SDK, then publishes the `OFF-AuroraOS-Runner` artifact. Extract the artifact's `SD/` contents to the root of the 3DS SD card.
+## SD layout
 
-## Supplying game data
+```
+/Aurora/Apps/C/OFF.bin
+/Aurora/Apps/C/OFF/
+  RPG_RT.ldb
+  RPG_RT.lmt
+  Map*.lmu
+  Backdrop/
+  Battle/
+  BattleCharSet/
+  BattleWeapon/
+  CharSet/
+  ChipSet/
+  FaceSet/
+  GameOver/
+  Monster/
+  Panorama/
+  Picture/
+  Sound/
+  System/
+  System2/
+  Title/
+```
 
-Game data is supplied separately by the user and is not included in the runner build. Place the game data under the runner's OFF app data directory on the SD card. The runtime data-discovery code searches immediate child folders for `RPG_RT.ldb` and `RPG_RT.lmt`, so the translation folder can have any name (for example `English`, `Français`, or `OFF.en`).
+All game files and asset directories are placed directly inside `/Aurora/Apps/C/OFF/`. Do not add an extra language or project directory.
+
+## Runtime
+
+The application starts the normal OFF game through EasyRPG Player. It does not force a battle, alter the party, inject test inventory, or bypass the title/intro flow. Original RPG Maker database, maps, event commands, graphics, and audio are preserved for the interpreter.
