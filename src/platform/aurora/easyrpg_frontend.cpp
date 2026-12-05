@@ -178,7 +178,7 @@ int off_aurora_preprocess_progress(unsigned current, unsigned total) {
         gfx_print(SCREEN_BOTTOM, 14, 233, FONT_SMALL, COLOR_WHITE, "Finishing...");
     } else {
         const unsigned long long seconds = (remaining + 999u) / 1000u;
-        gfx_print(SCREEN_BOTTOM, 14, 240, FONT_SMALL, COLOR_GRAY,
+        gfx_print(SCREEN_BOTTOM, 14, 233, FONT_SMALL, COLOR_GRAY,
                   "About %llu:%02llu remaining", seconds / 60u, seconds % 60u);
     }
     return app_loop() ? 1 : 0;
