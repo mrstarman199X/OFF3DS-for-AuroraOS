@@ -459,6 +459,9 @@ int off_engine_run(const char *game_dir) {
     for (;;) {
         snprintf(path,sizeof(path),"%s/Map%04d.lmu",game_dir,map_id);
         if (!load_map(path,&map)) {
+            /* A partially decoded map may already own layer buffers. Release
+             * them before the retry screen so repeated retries cannot leak. */
+            map_free(&map);
             gfx_clear(SCREEN_TOP,RGB(12,12,16)); gfx_clear(SCREEN_BOTTOM,RGB(12,12,16));
             gfx_print(SCREEN_TOP,12,16,FONT_TITLE,COLOR_WHITE,"OFF - Map load failed");
             gfx_print(SCREEN_TOP,12,52,FONT_SMALL,COLOR_WHITE,"Could not decode %s",path);
