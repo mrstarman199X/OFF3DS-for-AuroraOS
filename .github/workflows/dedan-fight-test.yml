@@ -1,4 +1,4 @@
-name: Build OFF for AuroraOS (Full Game)
+name: Build OFF for AuroraOS (DIY)
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  build-off-full:
+  build-off-diy:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:20260610
@@ -54,14 +54,7 @@ jobs:
           git clone --filter=blob:none https://github.com/EasyRPG/liblcf.git vendor/easyrpg-player/lib/liblcf
           git -C vendor/easyrpg-player/lib/liblcf checkout 6854310c3432e553fd4ae672ce861899c80c3bd0
 
-      - name: Pack original OFF game data losslessly
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build-off
-          python3 tools/easyrpg-aurora/pack_game_data.py --source . --output build-off/OFF_GAME_DATA.offpack
-
-      - name: Compile OFF AuroraOS full-game application
+      - name: Compile OFF AuroraOS DIY application
         shell: bash
         run: |
           set -euo pipefail
@@ -86,24 +79,26 @@ jobs:
           end = 36 + struct.unpack_from("<I", app, 8)[0]
           assert app[end:end + 4] == b"AIC1", "missing OFF frog-mask Home Menu icon"
           assert len(app[end:end + 2056]) == 2056, "truncated AIC1 icon"
-          assert app[end + 2056:end + 2064] == b"OFFPKG01", "missing embedded OFF game data"\n          assert len(app) > end + 2064, "empty embedded game data"\n          print("Verified OFF AIC1 icon and embedded full-game data")
+          print("Verified embedded OFF AIC1 Home Menu icon")
           PY
           cat > package/BUILD_INFO.txt <<'INFO'
-          OFF for AuroraOS — Full-game build
-          This ZIP contains one self-contained OFF.bin with the original game data embedded losslessly.
+          OFF for AuroraOS — DIY build
+          This ZIP contains the AuroraOS OFF application only.
+          The OFF game files are NOT embedded in OFF.bin and are NOT included.
           Copy OFF.bin to SD:/Aurora/Apps/C/OFF.bin.
-          On first launch, game data is streamed from OFF.bin and extracted to SD:/Aurora/Apps/C/OFF/.
-          No separate game-data folder or manual file copy is required.
+          Create SD:/Aurora/Apps/C/OFF/ and place the original OFF game files
+          directly inside it, including RPG_RT.ldb, RPG_RT.lmt, maps and assets.
+          A future separate full-game build may embed the game data losslessly.
           INFO
           (
             cd package
-            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-Full-Game.zip" SD BUILD_INFO.txt
+            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-DIY.zip" SD BUILD_INFO.txt
           )
 
-      - name: Upload full-game application
+      - name: Upload DIY application
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-Full-Game
-          path: OFF-AuroraOS-Full-Game.zip
+          name: OFF-AuroraOS-DIY
+          path: OFF-AuroraOS-DIY.zip
           if-no-files-found: error
           retention-days: 14
