@@ -375,8 +375,8 @@ static void show_game_message(const char *raw) {
     gfx_print(SCREEN_BOTTOM,16,208,FONT_SMALL,COLOR_GRAY,"A: continue");
     wait_for_a();
 }
-static void run_opening_sequence(const char *game_dir, const OffMap *m) {
-    int i=0;
+static int run_opening_sequence(const char *game_dir, const OffMap *m, int *map_id, int *player_x, int *player_y) {
+    int i=0, transferred=0;
     char message[640]="";
     for(i=0;i<m->command_count;i++) {
         const OffCommand *c=&m->commands[i];
@@ -401,7 +401,7 @@ static void run_opening_sequence(const char *game_dir, const OffMap *m) {
         } else if(c->code==11410) {
             int frames=c->param_count?c->params[0]:1, n;
             if(frames>180)frames=180;
-            for(n=0;n<frames;n++) if(!app_loop()) return;
+            for(n=0;n<frames;n++) if(!app_loop()) return transferred;
         } else if(c->code==11130) {
             gfx_clear(SCREEN_TOP,RGB(0,0,0));
         } else if(c->code==10740) {
@@ -412,33 +412,39 @@ static void run_opening_sequence(const char *game_dir, const OffMap *m) {
             gfx_print(SCREEN_BOTTOM,12,208,FONT_SMALL,COLOR_GRAY,"A: continue");
             wait_for_a();
         } else if(c->code==10140) {
-            char choices[2][64]={{0}}; int count=0,j,selected=0;
+            char choices[4][64]={{0}}; int count=0,j,selected=0;
             if(message[0]) { show_game_message(message); message[0]=0; }
-            for(j=i+1;j<m->command_count && count<2;j++)
+            for(j=i+1;j<m->command_count && count<4;j++) {
                 if(m->commands[j].code==20140 && m->commands[j].text[0])
                     strncpy(choices[count++],m->commands[j].text,63);
+                if(m->commands[j].code==20141) break;
+            }
             gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
             gfx_round_rect(SCREEN_BOTTOM,6,6,308,228,6,RGB(27,30,36));
-            gfx_print(SCREEN_BOTTOM,16,18,FONT_REGULAR,COLOR_WHITE,"Confirmer ?");
-            if(count>0) gfx_print(SCREEN_BOTTOM,30,70,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==0?"> ":"  ",choices[0]);
-            if(count>1) gfx_print(SCREEN_BOTTOM,30,104,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==1?"> ":"  ",choices[1]);
+            gfx_print(SCREEN_BOTTOM,16,18,FONT_REGULAR,COLOR_WHITE,"%s",c->text);
+            for(j=0;j<count;j++)
+                gfx_print(SCREEN_BOTTOM,24,64+j*30,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==j?"> ":"  ",choices[j]);
             gfx_print(SCREEN_BOTTOM,16,208,FONT_SMALL,COLOR_GRAY,"Up/Down + A");
             while(app_loop()) {
                 uint32_t k=hid_keys_down();
-                if(k&KEY_UP) selected=0;
-                if(k&KEY_DOWN) selected=count>1?1:0;
+                if(k&KEY_UP) selected=selected>0?selected-1:0;
+                if(k&KEY_DOWN) selected=selected+1<count?selected+1:selected;
                 if(k&KEY_A) break;
                 gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
                 gfx_round_rect(SCREEN_BOTTOM,6,6,308,228,6,RGB(27,30,36));
-                gfx_print(SCREEN_BOTTOM,16,18,FONT_REGULAR,COLOR_WHITE,"Confirmer ?");
-                if(count>0) gfx_print(SCREEN_BOTTOM,30,70,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==0?"> ":"  ",choices[0]);
-                if(count>1) gfx_print(SCREEN_BOTTOM,30,104,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==1?"> ":"  ",choices[1]);
+                gfx_print(SCREEN_BOTTOM,16,18,FONT_REGULAR,COLOR_WHITE,"%s",c->text);
+                for(j=0;j<count;j++)
+                    gfx_print(SCREEN_BOTTOM,24,64+j*30,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==j?"> ":"  ",choices[j]);
                 gfx_print(SCREEN_BOTTOM,16,208,FONT_SMALL,COLOR_GRAY,"Up/Down + A");
             }
-            return;
+            while(i<m->command_count && m->commands[i].code!=20141) i++;
+        } else if(c->code==10810 && c->param_count>=3) {
+            *map_id=c->params[0]; *player_x=c->params[1]; *player_y=c->params[2];
+            transferred=1;
         }
     }
     if(message[0]) show_game_message(message);
+    return transferred;
 }
 
 int off_engine_run(const char *game_dir) {
@@ -465,7 +471,15 @@ int off_engine_run(const char *game_dir) {
                     if((chip->pixels[px]&0x00FFFFFFu)==0x00FF00FFu) chip->pixels[px]=0;
             }
         }
-        if(map_id==9 && !intro_done) { run_opening_sequence(game_dir,&map); intro_done=1; }
+        if(map_id==9 && !intro_done) {
+            if(run_opening_sequence(game_dir,&map,&map_id,&player_x,&player_y)) {
+                map_free(&map);
+                if(chip) { gfx_image_free(chip); chip=0; }
+                intro_done=1;
+                continue;
+            }
+            intro_done=1;
+        }
         if(player_x>=map.width) player_x=map.width-1;
         if(player_y>=map.height) player_y=map.height-1;
         cx=map.width>25 ? player_x-12 : 0;
