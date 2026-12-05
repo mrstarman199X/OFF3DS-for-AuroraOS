@@ -25,6 +25,8 @@
 #include <string>
 #include <string_view>
 #include <initializer_list>
+#include <png.h>
+#include <vector>
 
 extern "C" int off_choose_game_directory(char *out, size_t cap);
 extern "C" size_t off_aurora_audio_batch(const int16_t *input, size_t frames);
@@ -213,75 +215,119 @@ void off_patch_remove_marker(const char *game_dir) {
     std::remove(off_patch_marker(game_dir).c_str());
 }
 
-/* First install opens the options. Later boots let A open this menu. */
-bool off_patch_boot_menu_requested(bool installed) {
-    if (!installed) return true;
-    while (app_loop()) {
-        const uint32_t keys = hid_keys_down();
-        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
-        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
-        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH INSTALLED");
-        gfx_print(SCREEN_BOTTOM, 14, 52, FONT_REGULAR, COLOR_WHITE, "START: PLAY OFF");
-        gfx_print(SCREEN_BOTTOM, 14, 86, FONT_REGULAR, COLOR_AURORA, "A: PATCH MENU");
-        if (keys & KEY_A) return true;
-        if (keys & (KEY_START | KEY_B)) return false;
+/* OFF-native patch menu artwork is loaded from the installed game data. */
+GfxImage *off_menu_title = nullptr;
+GfxImage *off_menu_backdrop = nullptr;
+std::string off_menu_asset_dir;
+
+GfxImage *off_load_menu_png(const std::string &path) {
+    png_image image = {};
+    image.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_file(&image, path.c_str())) return nullptr;
+    if (!image.width || !image.height || image.width > 2048 || image.height > 2048) {
+        png_image_free(&image);
+        return nullptr;
     }
-    return false;
+    image.format = PNG_FORMAT_RGBA;
+    std::vector<uint8_t> rgba(PNG_IMAGE_SIZE(image));
+    if (!png_image_finish_read(&image, nullptr, rgba.data(), 0, nullptr)) {
+        png_image_free(&image);
+        return nullptr;
+    }
+    GfxImage *out = gfx_image_new(image.width, image.height);
+    if (out && out->pixels) {
+        const size_t count = static_cast<size_t>(image.width) * image.height;
+        for (size_t i = 0; i < count; ++i) {
+            const uint8_t *p = rgba.data() + i * 4;
+            out->pixels[i] = (static_cast<uint32_t>(p[3]) << 24) |
+                             (static_cast<uint32_t>(p[0]) << 16) |
+                             (static_cast<uint32_t>(p[1]) << 8) | p[2];
+        }
+    } else if (out) {
+        gfx_image_free(out);
+        out = nullptr;
+    }
+    png_image_free(&image);
+    return out;
 }
 
-int off_patch_manager_menu() {
+void off_menu_load_assets(const char *game_dir) {
+    if (off_menu_asset_dir == game_dir) return;
+    if (off_menu_title) gfx_image_free(off_menu_title);
+    if (off_menu_backdrop) gfx_image_free(off_menu_backdrop);
+    off_menu_title = nullptr;
+    off_menu_backdrop = nullptr;
+    off_menu_asset_dir = game_dir;
+    off_menu_title = off_load_menu_png(std::string(game_dir) + "/Title/off.png");
+    off_menu_backdrop = off_load_menu_png(std::string(game_dir) + "/Picture/title-01.png");
+}
+
+void off_menu_draw_background(const char *game_dir, const char *section) {
+    off_menu_load_assets(game_dir);
+    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+    gfx_clear(SCREEN_BOTTOM, RGB(0, 0, 0));
+    if (off_menu_title)
+        gfx_image_scaled(SCREEN_TOP, off_menu_title, 0, 0, 400, 240);
+    else
+        gfx_print(SCREEN_TOP, 18, 18, FONT_TITLE, COLOR_WHITE, "OFF");
+    if (off_menu_backdrop)
+        gfx_image_scaled(SCREEN_BOTTOM, off_menu_backdrop, 0, 0, 320, 240);
+    /* OFF's stark black-and-white menu treatment, with a restrained red rule. */
+    gfx_rect(SCREEN_BOTTOM, 8, 8, 304, 224, RGB(0, 0, 0));
+    gfx_rect(SCREEN_BOTTOM, 8, 8, 304, 2, RGB(170, 24, 24));
+    gfx_print(SCREEN_BOTTOM, 18, 20, FONT_BOLD, COLOR_WHITE, "%s", section);
+}
+
+int off_patch_manager_menu(const char *game_dir) {
     int selected = 0;
     const char *items[] = {"START OFF", "BUILD IMAGE PATCH", "DELETE IMAGE PATCH"};
     while (app_loop()) {
         const uint32_t keys = hid_keys_down();
         if (keys & KEY_UP) selected = (selected + 2) % 3;
         if (keys & KEY_DOWN) selected = (selected + 1) % 3;
-        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
-        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
-        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH");
-        gfx_print(SCREEN_BOTTOM, 14, 16, FONT_BOLD, COLOR_WHITE, "OFF OPTIONS");
-        for (int i = 0; i < 3; ++i)
-            gfx_print(SCREEN_BOTTOM, 18, 56 + i * 34, FONT_REGULAR,
+        off_menu_draw_background(game_dir, "OPTIONS");
+        for (int i = 0; i < 3; ++i) {
+            const int y = 62 + i * 38;
+            if (i == selected) {
+                gfx_rect(SCREEN_BOTTOM, 18, y - 5, 284, 28, RGB(38, 8, 8));
+                gfx_rect(SCREEN_BOTTOM, 18, y - 5, 3, 28, RGB(190, 28, 28));
+            }
+            gfx_print(SCREEN_BOTTOM, 30, y, FONT_BOLD,
                       i == selected ? COLOR_WHITE : COLOR_GRAY,
-                      "%c %s", i == selected ? '>' : ' ', items[i]);
-        gfx_print(SCREEN_BOTTOM, 14, 214, FONT_SMALL, COLOR_GRAY,
-                  "UP/DOWN SELECT   A CONFIRM");
+                      "%s", items[i]);
+        }
+        gfx_print(SCREEN_BOTTOM, 18, 207, FONT_SMALL, COLOR_GRAY,
+                  "UP/DOWN SELECT     A CONFIRM");
         if (keys & KEY_A) return selected;
         if (keys & KEY_B) return 0;
     }
     return 0;
 }
 
-bool off_confirm_delete_patch() {
+bool off_confirm_delete_patch(const char *game_dir) {
     while (app_loop()) {
         const uint32_t keys = hid_keys_down();
-        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
-        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
-        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "DELETE IMAGE PATCH");
-        gfx_print(SCREEN_BOTTOM, 12, 28, FONT_REGULAR, COLOR_WHITE,
+        off_menu_draw_background(game_dir, "DELETE IMAGE PATCH");
+        gfx_print(SCREEN_BOTTOM, 18, 62, FONT_REGULAR, COLOR_WHITE,
                   "Remove the generated image patch?");
-        gfx_print(SCREEN_BOTTOM, 12, 62, FONT_SMALL, COLOR_GRAY,
-                  "Original PNGs and save files stay untouched.");
-        gfx_print(SCREEN_BOTTOM, 12, 112, FONT_REGULAR, COLOR_WHITE,
-                  "A: DELETE     B: CANCEL");
+        gfx_print(SCREEN_BOTTOM, 18, 92, FONT_SMALL, COLOR_GRAY,
+                  "Original OFF images and saves stay untouched.");
+        gfx_print(SCREEN_BOTTOM, 18, 145, FONT_BOLD, COLOR_WHITE,
+                  "A: DELETE");
+        gfx_print(SCREEN_BOTTOM, 18, 175, FONT_BOLD, COLOR_GRAY,
+                  "B: CANCEL");
         if (keys & KEY_A) return true;
         if (keys & KEY_B) return false;
     }
     return false;
 }
 
-void off_show_patch_result(const char *message) {
+void off_show_patch_result(const char *game_dir, const char *message) {
     while (app_loop()) {
         const uint32_t keys = hid_keys_down();
-        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
-        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
-        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH");
-        gfx_print(SCREEN_BOTTOM, 12, 46, FONT_REGULAR, COLOR_WHITE, "%s", message);
-        gfx_print(SCREEN_BOTTOM, 12, 210, FONT_SMALL, COLOR_GRAY, "PRESS A TO CONTINUE");
+        off_menu_draw_background(game_dir, "IMAGE PATCH");
+        gfx_print(SCREEN_BOTTOM, 18, 76, FONT_REGULAR, COLOR_WHITE, "%s", message);
+        gfx_print(SCREEN_BOTTOM, 18, 198, FONT_SMALL, COLOR_GRAY, "PRESS A TO CONTINUE");
         if (keys & KEY_A) return;
     }
 }
@@ -583,6 +629,8 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
 } // namespace
 
 extern "C" int off_easyrpg_application_main(void) {
+    /* Holding A while launching OFF opens its patch manager; normal launch plays immediately. */
+    const bool launch_patch_menu = (hid_keys_held() & KEY_A) != 0;
     char game_dir[640] = {};
     if (!off_choose_game_directory(game_dir, sizeof(game_dir))) {
         gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
@@ -600,19 +648,19 @@ extern "C" int off_easyrpg_application_main(void) {
     save_path = game_dir;
 
     bool launch_game = false;
-    bool enter_menu = off_patch_boot_menu_requested(off_patch_is_installed(game_dir));
+    bool enter_menu = launch_patch_menu;
     while (!launch_game && app_loop()) {
         if (!enter_menu) { launch_game = true; break; }
-        const int action = off_patch_manager_menu();
+        const int action = off_patch_manager_menu(game_dir);
         if (action == 2) {
-            if (off_confirm_delete_patch()) {
+            if (off_confirm_delete_patch(game_dir)) {
                 unsigned deleted = 0;
                 const bool ok = off_delete_image_cache(game_dir, &deleted) != 0;
                 off_patch_remove_marker(game_dir);
                 char result[96];
                 if (ok) std::snprintf(result, sizeof(result), "Deleted %u image cache files.", deleted);
                 else std::snprintf(result, sizeof(result), "Some image cache files could not be removed.");
-                off_show_patch_result(result);
+                off_show_patch_result(game_dir, result);
             }
             enter_menu = true;
             continue;
@@ -621,17 +669,17 @@ extern "C" int off_easyrpg_application_main(void) {
             prep_started_ms = 0;
             if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
                 prep_banner_end();
-                off_show_patch_result("Image patch build was interrupted.");
+                off_show_patch_result(game_dir, "Image patch build was interrupted.");
                 enter_menu = true;
                 continue;
             }
             prep_banner_end();
             if (!off_patch_write_marker(game_dir)) {
-                off_show_patch_result("Patch built, but install.txt could not be written.");
+                off_show_patch_result(game_dir, "Patch built, but install.txt could not be written.");
                 enter_menu = true;
                 continue;
             }
-            off_show_patch_result("Image patch built successfully.");
+            off_show_patch_result(game_dir, "Image patch built successfully.");
             enter_menu = true;
             continue;
         }
