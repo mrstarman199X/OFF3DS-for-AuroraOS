@@ -163,6 +163,8 @@ int off_choose_game_directory(char *out, size_t cap) {
     return 0;
 }
 
+int off_easyrpg_application_main(void);
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
