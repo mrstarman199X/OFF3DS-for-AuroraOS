@@ -30,7 +30,6 @@ extern "C" int off_choose_game_directory(char *out, size_t cap);
 extern "C" size_t off_aurora_audio_batch(const int16_t *input, size_t frames);
 extern "C" void off_aurora_audio_enable(int enabled);
 extern "C" int off_prepare_image_cache(const char *game_dir, int (*progress)(unsigned, unsigned));
-extern "C" int off_save_editor_run(const char *game_dir);
 
 namespace {
 bool exit_requested = false;
@@ -484,10 +483,6 @@ extern "C" int off_easyrpg_application_main(void) {
 
     system_path = app_dir();
     save_path = game_dir;
-
-    /* Native on-device save editor. B exits back into OFF; edited saves are
-       written through liblcf and the previous file is retained as .bak. */
-    if (!off_save_editor_run(game_dir)) return 0;
 
     /* Show the supplied OFF battle banner while preparing image caches.
        Original game assets remain untouched; EasyRPG prefers generated XYZ files. */
