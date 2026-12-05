@@ -12,4 +12,4 @@ if spec is None or spec.loader is None:
 aurcc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(aurcc)
 output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text(aurcc.header_asm(aurcc.load_icon(icon_path), "OFF"), encoding="ascii")
+title = sys.argv[4] if len(sys.argv) > 4 else "OFF"\noutput.write_text(aurcc.header_asm(aurcc.load_icon(icon_path), title), encoding="ascii")
