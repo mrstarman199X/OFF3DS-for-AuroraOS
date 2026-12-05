@@ -184,9 +184,13 @@ int off_choose_game_directory(char *out, size_t cap) {
        directory) may be placed directly below the app's data folder. */
     if (!base || !out || cap == 0) return 0;
     project_count = 0;
-    /* Prefer the prebuilt/on-device index. If absent, discover raw OFF folders
-       once and write the index so later launches avoid recursive SD I/O. */
-    if (!load_project_index(base)) {
+    /* Hold SELECT when launching to refresh the on-device translation index
+       after copying another OFF translation folder onto the SD card. */
+    const int force_reindex = (hid_keys_held() & KEY_SELECT) != 0;
+    /* Prefer the prebuilt/on-device index. If absent or explicitly refreshed,
+       discover raw OFF folders once and write the index for later launches. */
+    if (force_reindex || !load_project_index(base)) {
+        project_count = 0;
         scan_projects(base, 0);
         if (project_count > 0)
             save_project_index(base);
