@@ -11,6 +11,25 @@ for path in (player, libretro_ui):
         raise SystemExit(f"EasyRPG source not found: {path}")
 
 text = player.read_text(encoding="utf-8")
+# FileFinder::DumpFilesystem recursively walks the entire game tree only to
+# print debug output. On SD this delays every boot, so omit that debug-only walk.
+dump_block = (
+    '\tif (shared_game_and_save_directory) {\n'
+    '\t\tOutput::DebugStr("Game and Save Directory:");\n'
+    '\t\tFileFinder::DumpFilesystem(FileFinder::Game());\n'
+    '\t} else {\n'
+    '\t\tOutput::Debug("Game Directory:");\n'
+    '\t\tFileFinder::DumpFilesystem(FileFinder::Game());\n'
+    '\t\tOutput::Debug("SaveDirectory:", save_path);\n'
+    '\t\tFileFinder::DumpFilesystem(FileFinder::Save());\n'
+    '\t}'
+)
+if "FileFinder::DumpFilesystem(FileFinder::Game());" in text:
+    if dump_block not in text:
+        raise SystemExit("Could not locate EasyRPG filesystem debug dump block")
+    text = text.replace(dump_block,
+        "#ifndef OFF_AURORA_DEDAN_TEST\n" + dump_block +
+        "\n#endif // OFF_AURORA_DEDAN_TEST")
 declarations = (
     "#ifdef OFF_AURORA_DEDAN_TEST\n"
     "extern bool OffAuroraApplyDedanProfile();\n"
