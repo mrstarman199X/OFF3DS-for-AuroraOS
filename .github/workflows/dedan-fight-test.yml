@@ -5,6 +5,12 @@ on:
   push:
     branches: [ dedan-fight-test, Save-Editor ]
 
+# Keep only the newest branch build running; rapid patcher fixes should not
+# leave several full ARM9 toolchain builds competing for the same runners.
+concurrency:
+  group: off-aurora-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
