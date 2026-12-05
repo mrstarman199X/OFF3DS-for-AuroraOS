@@ -63,6 +63,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: OFF-AuroraOS-Runner
-          path: OFF-AuroraOS-Runner.zip
+          path: |
+            OFF.bin
+            OFF-AuroraOS-Runner.zip
           if-no-files-found: error
           retention-days: 14
