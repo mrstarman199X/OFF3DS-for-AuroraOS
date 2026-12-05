@@ -37,7 +37,7 @@ jobs:
           mkdir -p AuroraOS/OFF_Port
           cp -R src/. AuroraOS/OFF_Port/
           cd AuroraOS
-          python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O 2
+          python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O s
           test -s "$GITHUB_WORKSPACE/OFF.bin"
 
           cd "$GITHUB_WORKSPACE"
