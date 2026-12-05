@@ -142,25 +142,61 @@ static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t
     }
     free(b); return 0;
 }
+/* D-autotile quadrant layout adapted from EasyRPG Player tilemap_layer.cpp
+ * (GPL-3.0-or-later); used to decode RPG Maker 2000/2003 chipset tiles.
+ */
+static const uint8_t d_sub[50][2][2][2] = {
+    {{{1,2},{1,2}},{{1,2},{1,2}}}, {{{2,0},{1,2}},{{1,2},{1,2}}},
+    {{{1,2},{2,0}},{{1,2},{1,2}}}, {{{2,0},{2,0}},{{1,2},{1,2}}},
+    {{{1,2},{1,2}},{{1,2},{2,0}}}, {{{2,0},{1,2}},{{1,2},{2,0}}},
+    {{{1,2},{2,0}},{{1,2},{2,0}}}, {{{2,0},{2,0}},{{1,2},{2,0}}},
+    {{{1,2},{1,2}},{{2,0},{1,2}}}, {{{2,0},{1,2}},{{2,0},{1,2}}},
+    {{{1,2},{2,0}},{{2,0},{1,2}}}, {{{2,0},{2,0}},{{2,0},{1,2}}},
+    {{{1,2},{1,2}},{{2,0},{2,0}}}, {{{2,0},{1,2}},{{2,0},{2,0}}},
+    {{{1,2},{2,0}},{{2,0},{2,0}}}, {{{2,0},{2,0}},{{2,0},{2,0}}},
+    {{{0,2},{0,2}},{{0,2},{0,2}}}, {{{0,2},{2,0}},{{0,2},{0,2}}},
+    {{{0,2},{0,2}},{{0,2},{2,0}}}, {{{0,2},{2,0}},{{0,2},{2,0}}},
+    {{{1,1},{1,1}},{{1,1},{1,1}}}, {{{1,1},{1,1}},{{1,1},{2,0}}},
+    {{{1,1},{1,1}},{{2,0},{1,1}}}, {{{1,1},{1,1}},{{2,0},{2,0}}},
+    {{{2,2},{2,2}},{{2,2},{2,2}}}, {{{2,2},{2,2}},{{2,0},{2,2}}},
+    {{{2,0},{2,2}},{{2,2},{2,2}}}, {{{2,0},{2,2}},{{2,0},{2,2}}},
+    {{{1,3},{1,3}},{{1,3},{1,3}}}, {{{2,0},{1,3}},{{1,3},{1,3}}},
+    {{{1,3},{2,0}},{{1,3},{1,3}}}, {{{2,0},{2,0}},{{1,3},{1,3}}},
+    {{{0,2},{2,2}},{{0,2},{2,2}}}, {{{1,1},{1,1}},{{1,3},{1,3}}},
+    {{{0,1},{0,1}},{{0,1},{0,1}}}, {{{0,1},{0,1}},{{0,1},{2,0}}},
+    {{{2,1},{2,1}},{{2,1},{2,1}}}, {{{2,1},{2,1}},{{2,0},{2,1}}},
+    {{{2,3},{2,3}},{{2,3},{2,3}}}, {{{2,0},{2,3}},{{2,3},{2,3}}},
+    {{{0,3},{0,3}},{{0,3},{0,3}}}, {{{0,3},{2,0}},{{0,3},{0,3}}},
+    {{{0,1},{2,1}},{{0,1},{2,1}}}, {{{0,1},{0,1}},{{0,3},{0,3}}},
+    {{{0,3},{2,3}},{{0,3},{2,3}}}, {{{2,1},{2,1}},{{2,3},{2,3}}},
+    {{{0,1},{2,1}},{{0,3},{2,3}}}, {{{1,2},{1,2}},{{1,2},{1,2}}},
+    {{{1,2},{1,2}},{{1,2},{1,2}}}, {{{0,0},{0,0}},{{0,0},{0,0}}}
+};
 static void draw_chip_tile(const GfxImage *img, int tile, int x, int y) {
-    int cols, sx, sy;
-    if(!img || tile<0 || img->w<16 || img->h<16 || tile>=10000) return;
-    cols=img->w/16;
-    if(cols<=0) return;
+    int cols;
+    if(!img || tile<0 || tile>=10000 || img->w<16 || img->h<16) return;
+    cols=img->w/16; if(cols<=0) return;
     if(tile>=4000 && tile<4600) {
-        int id=tile-4000, block=id/50, sub=id%50;
-        int bx,by;
+        int id=tile-4000, block=id/50, sub=id%50, bx,by,i,j;
         if(block>=12) return;
         if(block<4) { bx=(block%2)*3; by=8+(block/2)*4; }
         else { bx=6+(block%2)*3; by=((block-4)/2)*4; }
-        sx=(bx+(sub%3))*16; sy=(by+((sub/3)%4))*16;
-    } else if(tile>=3000 && tile<4000) {
-        sx=(3+(tile-3000)/50)*16; sy=4*16;
-    } else {
-        sx=(tile%cols)*16; sy=(tile/cols)*16;
+        for(j=0;j<2;j++) for(i=0;i<2;i++) {
+            int sx=(bx+d_sub[sub][j][i][0])*16+i*8;
+            int sy=(by+d_sub[sub][j][i][1])*16+j*8;
+            if(sx+8<=img->w && sy+8<=img->h)
+                gfx_image_part(SCREEN_TOP,img,sx,sy,8,8,x+i*8,y+j*8);
+        }
+        return;
     }
-    if(sx<0 || sy<0 || sx+16>img->w || sy+16>img->h) return;
-    gfx_image_part(SCREEN_TOP,img,sx,sy,16,16,x,y);
+    if(tile>=3000 && tile<4000) {
+        int sx=(3+(tile-3000)/50)*16, sy=4*16;
+        if(sx+16<=img->w && sy+16<=img->h)
+            gfx_image_part(SCREEN_TOP,img,sx,sy,16,16,x,y);
+        return;
+    }
+    if(tile>=cols*(img->h/16)) return;
+    gfx_image_part(SCREEN_TOP,img,(tile%cols)*16,(tile/cols)*16,16,16,x,y);
 }
 
 static uint32_t tile_color(int v, int upper) {
@@ -221,6 +257,11 @@ int off_engine_run(const char *game_dir) {
         if(find_chipset_name(game_dir,map.chipset,chipname,sizeof(chipname))) {
             snprintf(chip_path,sizeof(chip_path),"%s/ChipSet/%s.png",game_dir,chipname);
             chip=gfx_image_load(chip_path);
+            if(chip && chip->pixels) {
+                size_t px, total=(size_t)chip->w*(size_t)chip->h;
+                for(px=0;px<total;px++)
+                    if((chip->pixels[px]&0x00FFFFFFu)==0x00FF00FFu) chip->pixels[px]=0;
+            }
         }
         cx=0; cy=0;
         while(app_loop()) {
