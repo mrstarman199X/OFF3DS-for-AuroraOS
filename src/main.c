@@ -1,6 +1,6 @@
 /* OFF for AuroraOS: launch the one supplied OFF project from the app
  * directory. All game files (database, maps, charset, chipset, audio, etc.)
- * live directly in /Aurora/Apps/C/OFF/. No translation picker or nested
+ * live directly in the sibling /OFF/ folder beside OFF.bin. No translation picker or nested
  * project-folder discovery is enabled in this full-game build. */
 #include <aurora_app.h>
 #include <stdio.h>
@@ -26,9 +26,10 @@ static int valid_off_game(const char *root) {
 }
 
 int off_choose_game_directory(char *out, size_t cap) {
-    const char *root=app_dir();
-    if (!out || cap==0 || !valid_off_game(root)) return 0;
-    if (snprintf(out,cap,"%s",root)>=(int)cap) return 0;
+    const char *app_root=app_dir();
+    if (!out || cap==0 || !app_root || !*app_root) return 0;
+    if (snprintf(out,cap,"%s/OFF",app_root)>=(int)cap) return 0;
+    if (!valid_off_game(out)) return 0;
     return 1;
 }
 
