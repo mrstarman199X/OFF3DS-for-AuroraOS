@@ -129,3 +129,50 @@ add_custom_command(TARGET OFF_Aurora POST_BUILD
           "${CMAKE_OBJCOPY}" "${OFF_ROOT}/build-home-assets/OFF-home.png"
   BYPRODUCTS "${CMAKE_BINARY_DIR}/OFF.bin"
   COMMENT "Packaging AuroraOS OFF application")
+
+
+# The save editor is a separate AuroraOS app. It links only liblcf and the
+# Aurora runtime; it does not launch or embed the OFF game executable.
+set(SAVE_EDITOR_SOURCES
+  "${OFF_ROOT}/src/platform/aurora/off_save_editor_main.c"
+  "${OFF_ROOT}/src/platform/aurora/off_save_editor.cpp"
+  "${AURORA_SDK}/runtime/app_start.s"
+  "${CMAKE_CURRENT_LIST_DIR}/app_header_save_editor.s")
+foreach(source IN LISTS AURORA_RUNTIME)
+  list(APPEND SAVE_EDITOR_SOURCES "${AURORA_SDK}/runtime/${source}")
+endforeach()
+foreach(source IN LISTS AURORA_OS)
+  list(APPEND SAVE_EDITOR_SOURCES "${AURORA_ROOT}/src/${source}")
+endforeach()
+list(APPEND SAVE_EDITOR_SOURCES ${BEARSSL_SOURCES})
+
+add_executable(OFF_Save_Editor ${SAVE_EDITOR_SOURCES})
+set_target_properties(OFF_Save_Editor PROPERTIES OUTPUT_NAME "OFF-Save-Editor")
+target_include_directories(OFF_Save_Editor PRIVATE
+  "${AURORA_SDK}/include"
+  "${AURORA_ROOT}/include"
+  "${AURORA_SDK}/runtime"
+  "${AURORA_ROOT}/lib/bearssl/inc"
+  "${AURORA_ROOT}/lib/bearssl/src")
+target_compile_options(OFF_Save_Editor PRIVATE
+  $<$<COMPILE_LANGUAGE:C>:-ffunction-sections>
+  $<$<COMPILE_LANGUAGE:C>:-fdata-sections>
+  $<$<COMPILE_LANGUAGE:C>:-ffreestanding>
+  $<$<COMPILE_LANGUAGE:C>:-fno-builtin>
+  $<$<COMPILE_LANGUAGE:C>:-O2>
+  $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
+  $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+target_link_options(OFF_Save_Editor PRIVATE
+  "-T${AURORA_SDK}/runtime/app.ld"
+  "-nostartfiles" "-nostdlib" "-Wl,--gc-sections"
+  "-Wl,--build-id=none" "-Wl,--no-warn-rwx-segments"
+  "-Wl,--defsym=__exidx_start=0" "-Wl,--defsym=__exidx_end=0")
+target_link_libraries(OFF_Save_Editor PRIVATE
+  "-Wl,--start-group" lcf stdc++ supc++ c m gcc)
+set_property(TARGET OFF_Save_Editor PROPERTY LINKER_LANGUAGE CXX)
+add_custom_command(TARGET OFF_Save_Editor POST_BUILD
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/package_aurora.py"
+          "$<TARGET_FILE:OFF_Save_Editor>" "${CMAKE_BINARY_DIR}/OFF-Save-Editor.bin"
+          "${CMAKE_OBJCOPY}" "${OFF_ROOT}/build-home-assets/OFF-home.png"
+  BYPRODUCTS "${CMAKE_BINARY_DIR}/OFF-Save-Editor.bin"
+  COMMENT "Packaging standalone OFF save editor")
