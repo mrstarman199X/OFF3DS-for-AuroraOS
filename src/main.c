@@ -13,6 +13,20 @@
 static char project_paths[OFF_MAX_PROJECTS][OFF_PATH_CAP];
 static int project_count;
 
+static int valid_off_root(const char *root) {
+    char marker[OFF_PATH_CAP + 32];
+    FILE *fp;
+    if (snprintf(marker, sizeof(marker), "%s/Monster/dedan.png", root) >= (int)sizeof(marker)) return 0;
+    fp = fopen(marker, "rb");
+    if (!fp) return 0;
+    fclose(fp);
+    if (snprintf(marker, sizeof(marker), "%s/Title/off.png", root) >= (int)sizeof(marker)) return 0;
+    fp = fopen(marker, "rb");
+    if (!fp) return 0;
+    fclose(fp);
+    return 1;
+}
+
 static int valid_game(const char *path) {
     char file[OFF_PATH_CAP + 32];
     FILE *fp;
@@ -97,7 +111,8 @@ int off_choose_game_directory(char *out, size_t cap) {
     int first_visible = 0;
     const int visible_rows = 9;
 
-    if (!base || !out || cap == 0) return 0;
+    /* OFF-specific signature check: this is not a general RPG Maker launcher. */
+    if (!base || !out || cap == 0 || !valid_off_root(base)) return 0;
     project_count = 0;
     scan_projects(base, 0);
     if (project_count == 0) return 0;
