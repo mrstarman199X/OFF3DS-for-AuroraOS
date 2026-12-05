@@ -281,7 +281,17 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
             window.DrawActorFace(actor, 2, 12);
             window.DrawActorName(actor, 56, 8);
             window.DrawActorHp(actor, 56, 38, 4, true);
-            window.DrawActorSp(actor, 56, 64, 4, true);
+
+            // OFF calls the RPG Maker SP resource "CP" (Competence).
+            // Keep the engine's underlying SP values, but render OFF's label.
+            BitmapRef contents = window.GetContents();
+            contents->TextDraw(56, 64, 1, "CP");
+            contents->TextDraw(56 + 12 + 24, 64,
+                Font::ColorDefault, std::to_string(actor.GetSp()), Text::AlignRight);
+            contents->TextDraw(56 + 12 + 24, 64,
+                Font::ColorDefault, "/");
+            contents->TextDraw(56 + 12 + 24 + 6 + 24, 64,
+                Font::ColorDefault, std::to_string(actor.GetMaxSp()), Text::AlignRight);
         }
         rendered_state = state;
     }
