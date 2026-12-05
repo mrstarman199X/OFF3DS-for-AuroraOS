@@ -110,7 +110,7 @@ target_link_options(OFF_Aurora PRIVATE
 target_link_libraries(OFF_Aurora PRIVATE
   "-Wl,--start-group"
   easyrpg_libretro
-  stdc++ supc++ c m gcc)
+  stdc++ supc++ c m gcc z)
 set(CMAKE_CXX_STANDARD_LIBRARIES "-Wl,--end-group -lm")
 set_property(TARGET OFF_Aurora PROPERTY LINKER_LANGUAGE CXX)
 
@@ -119,5 +119,6 @@ add_custom_command(TARGET OFF_Aurora POST_BUILD
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/package_aurora.py"
           "$<TARGET_FILE:OFF_Aurora>" "${CMAKE_BINARY_DIR}/OFF.bin"
           "${CMAKE_OBJCOPY}" "${OFF_ROOT}/FaceSet/le batteur2.png"
+          "${CMAKE_BINARY_DIR}/OFF_GAME_DATA.offpack"
   BYPRODUCTS "${CMAKE_BINARY_DIR}/OFF.bin"
   COMMENT "Packaging AuroraOS OFF application")
