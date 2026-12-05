@@ -1,8 +1,9 @@
-Remote builder: GitHub Actions
-Compiler container: devkitpro/devkitarm:20260610
-AuroraOS SDK: https://github.com/TeamAuroraOS/AuroraOS (cloned at build time)
-Build command: python3 sdk/aurcc.py build OFF_Port -o OFF.bin -O 2
-Output: OFF.bin (AURC AuroraOS C app)
+Project: OFF for AuroraOS — full-game build
+Target: AuroraOS on Old Nintendo 3DS
+Engine: EasyRPG Player with the original OFF RPG Maker 2003 data
+Build: GitHub Actions, devkitARM, AuroraOS SDK
+Output: OFF.bin (AURC AuroraOS application)
+Artifact: OFF-AuroraOS-Full-Game
 
-The workflow and app source are provided here. The build has NOT yet been run
-on GitHub, so no compiled binary is claimed or included.
+All OFF game files are packaged under /Aurora/Apps/C/OFF/ directly.
+The normal game startup is used; no Dedan battle-test mode or test profile.
