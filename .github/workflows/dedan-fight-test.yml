@@ -56,7 +56,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone --filter=blob:none https://github.com/EasyRPG/liblcf.git vendor/easyrpg-player/lib/liblcf
+          mkdir -p vendor/easyrpg-player/lib
+git clone --filter=blob:none https://github.com/EasyRPG/liblcf.git vendor/easyrpg-player/lib/liblcf
           git -C vendor/easyrpg-player/lib/liblcf checkout 6854310c3432e553fd4ae672ce861899c80c3bd0
           python3 tools/patch_easyrpg_dedan.py vendor/easyrpg-player
           grep -q 'OffAuroraApplyDedanProfile' vendor/easyrpg-player/src/player.cpp
