@@ -3,7 +3,7 @@ name: Build OFF for AuroraOS (DIY install)
 on:
   workflow_dispatch:
   push:
-    branches: [ dedan-fight-test ]
+    branches: [ dedan-fight-test, Save-Editor ]
 
 permissions:
   contents: read
