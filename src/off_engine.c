@@ -98,6 +98,50 @@ static int load_map(const char *path, OffMap *m) {
     if (!m->lower || m->cells < (size_t)m->width * (size_t)m->height) return 0;
     return 1;
 }
+static int load_start_position(const char *game_dir, int *map_id, int *px, int *py) {
+    char path[640]; FILE *f; long size; unsigned char *b; size_t at=0;
+    snprintf(path,sizeof(path),"%s/RPG_RT.lmt",game_dir);
+    f=fopen(path,"rb"); if(!f)return 0;
+    fseek(f,0,SEEK_END); size=ftell(f); rewind(f);
+    if(size<16 || size>8*1024*1024){fclose(f);return 0;}
+    b=(unsigned char*)malloc((size_t)size); if(!b){fclose(f);return 0;}
+    if(fread(b,1,(size_t)size,f)!=(size_t)size){fclose(f);free(b);return 0;} fclose(f);
+    if(b[0]!=10 || memcmp(b+1,"LcfMapTree",10)!=0){free(b);return 0;}
+    at=11;
+    {
+        uint32_t count,n,skip,active;
+        if(!read_var(b,(size_t)size,&at,&count) || count>2048){free(b);return 0;}
+        for(n=0;n<count;n++){
+            uint32_t rec;
+            if(!read_var(b,(size_t)size,&at,&rec)){free(b);return 0;}
+            while(at<(size_t)size){
+                uint32_t id,len;
+                if(!read_var(b,(size_t)size,&at,&id)){free(b);return 0;}
+                if(id==0)break;
+                if(!read_var(b,(size_t)size,&at,&len)||len>(size_t)size-at){free(b);return 0;}
+                at+=len;
+            }
+        }
+        if(!read_var(b,(size_t)size,&at,&skip) || skip>4096){free(b);return 0;}
+        for(n=0;n<skip;n++){uint32_t v;if(!read_var(b,(size_t)size,&at,&v)){free(b);return 0;}}
+        if(!read_var(b,(size_t)size,&at,&active)){free(b);return 0;}
+    }
+    while(at<(size_t)size){
+        uint32_t id,len,v=0; size_t q;
+        if(!read_var(b,(size_t)size,&at,&id))break;
+        if(id==0)break;
+        if(!read_var(b,(size_t)size,&at,&len)||len>(size_t)size-at)break;
+        q=at;
+        if(len)read_var(b,at+len,&q,&v);
+        if(id==1)*map_id=(int)v;
+        else if(id==2)*px=(int)v;
+        else if(id==3)*py=(int)v;
+        at+=len;
+    }
+    free(b);
+    return *map_id>0;
+}
+
 static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t cap) {
     char path[640]; FILE *f; long size; unsigned char *b; size_t at=0;
     snprintf(path,sizeof(path),"%s/RPG_RT.ldb",game_dir);
@@ -210,7 +254,7 @@ static uint32_t tile_color(int v, int upper) {
     if (upper) c = RGB(((c>>16)&255)*3/4,((c>>8)&255)*3/4,(c&255)*3/4);
     return c;
 }
-static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy) {
+static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy, int player_x, int player_y) {
     int x,y, xoff = m->width < 25 ? (25-m->width)*8 : 0;
     gfx_clear(SCREEN_TOP, RGB(8,10,12));
     for (y=0;y<15;y++) for (x=0;x<25;x++) {
@@ -233,16 +277,23 @@ static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy) 
             }
         }
     }
+    if(player_x>=camx && player_x<camx+25 && player_y>=camy && player_y<camy+15) {
+        int px=xoff+(player_x-camx)*TILE_SIZE+8, py=(player_y-camy)*TILE_SIZE+8;
+        gfx_circle(SCREEN_TOP,px,py,5,RGB(245,245,240));
+        gfx_circle(SCREEN_TOP,px,py,2,RGB(35,35,35));
+    }
     gfx_rect(SCREEN_BOTTOM,0,0,320,240,RGB(17,19,23));
     gfx_print(SCREEN_BOTTOM,10,10,FONT_TITLE,COLOR_WHITE,"OFF - Map Runtime");
     gfx_print(SCREEN_BOTTOM,10,43,FONT_REGULAR,COLOR_WHITE,"Map 0001  |  Chipset %d",m->chipset);
     gfx_print(SCREEN_BOTTOM,10,67,FONT_SMALL,COLOR_GRAY,"%d x %d tiles | %d events",m->width,m->height,m->event_count);
-    gfx_print(SCREEN_BOTTOM,10,104,FONT_SMALL,COLOR_WHITE,"D-Pad: move map view");
-    gfx_print(SCREEN_BOTTOM,10,126,FONT_SMALL,COLOR_WHITE,"A: next map   B: quit");
+    gfx_print(SCREEN_BOTTOM,10,104,FONT_SMALL,COLOR_WHITE,"D-Pad: move Batter");
+    gfx_print(SCREEN_BOTTOM,10,126,FONT_SMALL,COLOR_WHITE,"X: next map   B: quit");
     gfx_print(SCREEN_BOTTOM,10,202,FONT_SMALL,COLOR_GRAY,"FPS %d",app_fps());
 }
 int off_engine_run(const char *game_dir) {
-    char path[640], chipname[256], chip_path[900]; OffMap map={0}; GfxImage *chip=0; int cx=0,cy=0, map_id=1;
+    char path[640], chipname[256], chip_path[900]; OffMap map={0}; GfxImage *chip=0;
+    int cx=0,cy=0,map_id=1,player_x=10,player_y=7;
+    load_start_position(game_dir,&map_id,&player_x,&player_y);
     for (;;) {
         snprintf(path,sizeof(path),"%s/Map%04d.lmu",game_dir,map_id);
         if (!load_map(path,&map)) {
@@ -263,19 +314,30 @@ int off_engine_run(const char *game_dir) {
                     if((chip->pixels[px]&0x00FFFFFFu)==0x00FF00FFu) chip->pixels[px]=0;
             }
         }
-        cx=0; cy=0;
+        if(player_x>=map.width) player_x=map.width-1;
+        if(player_y>=map.height) player_y=map.height-1;
+        cx=map.width>25 ? player_x-12 : 0;
+        cy=map.height>15 ? player_y-7 : 0;
+        if(cx<0)cx=0; if(cy<0)cy=0;
+        if(cx>map.width-25)cx=map.width>25?map.width-25:0;
+        if(cy>map.height-15)cy=map.height>15?map.height-15:0;
         while(app_loop()) {
             uint32_t k=hid_keys_down();
             if(k&KEY_B) { if(chip)gfx_image_free(chip); map_free(&map); return 0; }
-            if(k&KEY_RIGHT) cx++;
-            if(k&KEY_LEFT) cx--;
-            if(k&KEY_DOWN) cy++;
-            if(k&KEY_UP) cy--;
-            if(k&KEY_A) { if(chip)gfx_image_free(chip); chip=0; map_free(&map); map_id++; break; }
+            if(k&KEY_RIGHT) player_x++;
+            if(k&KEY_LEFT) player_x--;
+            if(k&KEY_DOWN) player_y++;
+            if(k&KEY_UP) player_y--;
+            if(k&KEY_X) { if(chip)gfx_image_free(chip); chip=0; map_free(&map); map_id++; break; }
+            if(player_x<0)player_x=0; if(player_y<0)player_y=0;
+            if(player_x>=map.width)player_x=map.width-1;
+            if(player_y>=map.height)player_y=map.height-1;
+            cx=map.width>25 ? player_x-12 : 0;
+            cy=map.height>15 ? player_y-7 : 0;
             if(cx<0)cx=0; if(cy<0)cy=0;
             if(cx>map.width-25)cx=map.width>25?map.width-25:0;
             if(cy>map.height-15)cy=map.height>15?map.height-15:0;
-            draw_map(&map,chip,cx,cy);
+            draw_map(&map,chip,cx,cy,player_x,player_y);
         }
     }
 }
