@@ -207,7 +207,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                     int dmg=basic_damage(&party[0],&foes[selected],crit);
                     foes[selected].hp=clampi(foes[selected].hp-dmg,0,foes[selected].max_hp);
                     if(!foes[selected].hp)foes[selected].alive=0;
-                    party[0].gauge=0;mode=0;
+                    party[0].gauge=0;mode=0;selected=0;
                 }
             }
         }
@@ -231,7 +231,6 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
             foes[i].gauge=0;
             party[0].defending=0;
         }
-        selected=0;
         {
             int alive=0;for(i=0;i<foe_n;i++)alive+=foes[i].alive;
             if(!alive || !party[0].alive)done=1;
