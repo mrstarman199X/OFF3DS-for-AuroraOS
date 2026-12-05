@@ -90,18 +90,18 @@ jobs:
           assert app[end:end + 4] == b"AIC1", "missing OFF frog-mask Home Menu icon"
           assert len(app[end:end + 2056]) == 2056, "truncated AIC1 icon"
           editor = Path("build-off/OFF-Save-Editor.bin").read_bytes()
-assert editor[:4] == b"AURC", "missing AuroraOS C app header in save editor"
-editor_end = 36 + struct.unpack_from("<I", editor, 8)[0]
-assert editor[editor_end:editor_end + 4] == b"AIC1", "missing save editor Home Menu icon"
-assert len(editor[editor_end:editor_end + 2056]) == 2056, "truncated save editor icon"
-print("Verified both standalone AuroraOS apps and embedded AIC1 icons")
+          assert editor[:4] == b"AURC", "missing AuroraOS C app header in save editor"
+          editor_end = 36 + struct.unpack_from("<I", editor, 8)[0]
+          assert editor[editor_end:editor_end + 4] == b"AIC1", "missing save editor Home Menu icon"
+          assert len(editor[editor_end:editor_end + 2056]) == 2056, "truncated save editor icon"
+          print("Verified both standalone AuroraOS apps and embedded AIC1 icons")
           PY
           cat > package/BUILD_INFO.txt <<'INFO'
           OFF for AuroraOS — DIY build
           This ZIP contains the AuroraOS OFF application and a separate save editor.
           The OFF game files are NOT embedded in OFF.bin and are NOT included.
           Copy OFF.bin and OFF-Save-Editor.bin to SD:/Aurora/Apps/C/.
-The save editor is a separate Home Menu app; it is not part of OFF.bin.
+          The save editor is a separate Home Menu app; it is not part of OFF.bin.
           Create SD:/Aurora/Apps/C/OFF/ and place the original OFF game files
           directly inside it, including RPG_RT.ldb, RPG_RT.lmt, maps and assets.
           A future separate full-game build may embed the game data losslessly.
