@@ -65,7 +65,8 @@ static int parse_enemy_actions(const unsigned char *b, size_t at, size_t end,
         a=&enemy->actions[enemy->action_count++]; memset(a,0,sizeof(*a));
         while(at<end) {
             rc=field_next(b,end,&at,&fid,&value,&len);
-            if(rc==2) break; if(rc!=1) return 0;
+            if(rc==2) break;
+            if(rc!=1) return 0;
             switch(fid) {
                 case 0x01: field_int(b,value,len,&a->kind); break;
                 case 0x02: field_int(b,value,len,&a->basic); break;
@@ -89,7 +90,7 @@ static int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
         return 0;
     for (i = 0; i < count; ++i) {
         uint32_t record, fid;
-        size_t p, value, len;
+        size_t value, len;
         OffBattleEnemy *e;
         int rc;
         if (!read_var(b, end, &at, &record)) return 0;
@@ -196,7 +197,8 @@ static int parse_actor_skills(const unsigned char *b, size_t at, size_t end,
         if(!record) continue;
         while(at<end) {
             rc=field_next(b,end,&at,&fid,&value,&len);
-            if(rc==2) break; if(rc!=1) return 0;
+            if(rc==2) break;
+            if(rc!=1) return 0;
             if(fid==0x02) field_int(b,value,len,&skill_id);
         }
         if(skill_id>0 && actor->skill_count<64)
@@ -253,7 +255,8 @@ static int parse_skill_records(const unsigned char *b, size_t at, size_t end,
         s=&db->skills[db->skill_count++]; memset(s,0,sizeof(*s)); s->id=(int)record;
         while(at<end) {
             rc=field_next(b,end,&at,&fid,&value,&len);
-            if(rc==2) break; if(rc!=1) return 0;
+            if(rc==2) break;
+            if(rc!=1) return 0;
             switch(fid) {
                 case 0x01: field_string(b,value,len,s->name,sizeof(s->name)); break;
                 case 0x02: field_string(b,value,len,s->description,sizeof(s->description)); break;
@@ -293,7 +296,8 @@ static int parse_item_records(const unsigned char *b, size_t at, size_t end,
         it=&db->items[db->item_count++]; memset(it,0,sizeof(*it)); it->id=(int)record;
         while(at<end) {
             rc=field_next(b,end,&at,&fid,&value,&len);
-            if(rc==2) break; if(rc!=1) return 0;
+            if(rc==2) break;
+            if(rc!=1) return 0;
             switch(fid) {
                 case 0x01: field_string(b,value,len,it->name,sizeof(it->name)); break;
                 case 0x02: field_string(b,value,len,it->description,sizeof(it->description)); break;
@@ -326,7 +330,8 @@ static int parse_state_records(const unsigned char *b, size_t at, size_t end,
         s=&db->states[db->state_count++]; memset(s,0,sizeof(*s)); s->id=(int)record;
         while(at<end) {
             rc=field_next(b,end,&at,&fid,&value,&len);
-            if(rc==2) break; if(rc!=1) return 0;
+            if(rc==2) break;
+            if(rc!=1) return 0;
             switch(fid) {
                 case 0x01: field_string(b,value,len,s->name,sizeof(s->name)); break;
                 case 0x04: field_int(b,value,len,&s->priority); break;
