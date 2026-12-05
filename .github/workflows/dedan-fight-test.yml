@@ -82,12 +82,15 @@ jobs:
           test -s build-dedan/OFF.bin
           mkdir -p package/SD/Aurora/Apps/C/OFF/English
           cp build-dedan/OFF.bin package/SD/Aurora/Apps/C/OFF/OFF.bin
-          for item in Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Panorama Picture Sound System System2 Title Music RPG_RT.ldb RPG_RT.lmt RPG_RT.ini; do
-            if [ -e "$GITHUB_WORKSPACE/$item" ]; then
-              cp -R "$GITHUB_WORKSPACE/$item" package/SD/Aurora/Apps/C/OFF/English/
-            fi
+          for item in "$GITHUB_WORKSPACE"/* "$GITHUB_WORKSPACE"/.[!.]*; do
+            [ -e "$item" ] || continue
+            name="$(basename "$item")"
+            case "$name" in
+              .git|.github|.gitmodules|.gitignore|src|tools|vendor|dedan-test|AuroraOS|package|build-dedan|.off-aurora-prefix|README*|LICENSE*|OFF-AuroraOS-*.zip)
+                continue ;;
+            esac
+            cp -R "$item" package/SD/Aurora/Apps/C/OFF/English/
           done
-          cp "$GITHUB_WORKSPACE"/Map*.lmu package/SD/Aurora/Apps/C/OFF/English/ 2>/dev/null || true
           cat > package/BUILD_INFO.txt <<'INFO'
           OFF AuroraOS Dedan Fight Test
           EasyRPG Player interpreter and RPG Maker 2003 battle engine compiled for the AuroraOS ARM9 app runtime.

@@ -221,7 +221,6 @@ static bool dedan_profile_ready = false;
    into the RPG Maker 2003 battle-test path. */
 void OffAuroraInitBattleMode() {
     Game_Battle::battle_test.enabled = true;
-    Player::debug_flag = true;
 }
 
 /* Called by Player::CreateGameObjects after the real OFF LDB has loaded. */
