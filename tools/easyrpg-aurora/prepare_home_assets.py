@@ -1,50 +1,34 @@
 #!/usr/bin/env python3
-"""Prepare the original OFF Home Menu icon and animated preprocessing banner."""
+"""Generate compact embedded startup art and the Zacharie Home Menu icon."""
 from pathlib import Path
 import argparse
-from PIL import Image, ImageDraw, ImageFont, ImageOps
-
-parser = argparse.ArgumentParser()
-parser.add_argument("--face", type=Path, required=True)
-parser.add_argument("--banner", type=Path, required=True)
-parser.add_argument("--font", type=Path, required=True)
-parser.add_argument("--out", type=Path, required=True)
-args = parser.parse_args()
-args.out.mkdir(parents=True, exist_ok=True)
-
-# The uploaded Zacharie WebP is the standalone frog-mask talking portrait.
-face = Image.open(args.face).convert("RGBA")
-face = ImageOps.fit(face, (32, 32), method=Image.Resampling.LANCZOS)
-face.save(args.out / "OFF-home.png", optimize=True)
-
-# Preserve the supplied animated battle banner as eight lightweight frames.
-# The preparation label is rendered with the supplied original OFF font.
-font = None
-font_size = None
-for candidate in (12, 14, 16, 10, 8, 9, 11, 13, 15, 18, 20, 24, 32):
-    try:
-        font = ImageFont.truetype(str(args.font), candidate)
-        font_size = candidate
-        break
-    except OSError:
-        continue
-if font is None:
-    raise SystemExit("Profont.fon has no usable bitmap strike in the supported size range")
-gif = Image.open(args.banner)
-frame_count = max(1, getattr(gif, "n_frames", 1))
-indices = [round(i * (frame_count - 1) / 7) for i in range(8)]
-for out_index, source_index in enumerate(indices):
-    gif.seek(source_index)
-    frame = ImageOps.fit(gif.convert("RGBA"), (400, 240),
-                         method=Image.Resampling.LANCZOS)
-    draw = ImageDraw.Draw(frame, "RGBA")
-    draw.rounded_rectangle((7, 7, 151, 32), radius=3,
-                           fill=(0, 0, 0, 210),
-                           outline=(235, 235, 235, 230), width=1)
-    draw.text((15, 12), "PREPARING OFF", font=font,
-              fill=(0, 0, 0, 255))
-    draw.text((14, 11), "PREPARING OFF", font=font,
-              fill=(255, 255, 255, 255))
-    frame.save(args.out / f"banner-{out_index}.png", optimize=True)
-
-print(f"Prepared Zacharie icon and 8 OFF-font banner frames (Profont {font_size}px) from {frame_count} GIF frames")
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageEnhance
+p=argparse.ArgumentParser()
+p.add_argument("--face",type=Path,required=True); p.add_argument("--banner",type=Path,required=True)
+p.add_argument("--font",type=Path,required=True); p.add_argument("--out",type=Path,required=True)
+a=p.parse_args(); a.out.mkdir(parents=True,exist_ok=True)
+face=Image.open(a.face).convert("RGBA")
+bbox=face.getchannel("A").getbbox()
+if bbox: face=face.crop(bbox)
+side=min(face.size); left=max(0,(face.width-side)//2); top=max(0,min(face.height-side,int((face.height-side)*.42)))
+face=face.crop((left,top,left+side,top+side))
+face=ImageOps.fit(face,(96,96),method=Image.Resampling.LANCZOS,centering=(.5,.46))
+ImageEnhance.Sharpness(face).enhance(1.35).save(a.out/"OFF-home.png",optimize=True)
+gif=Image.open(a.banner); n=max(1,getattr(gif,"n_frames",1)); gif.seek(min(n-1,n//3))
+frame=ImageOps.fit(gif.convert("RGB"),(400,240),method=Image.Resampling.LANCZOS)
+font=None; size=None
+for candidate in (12,14,16,10,8,9,11,13,15,18,20,24,32):
+    try: font=ImageFont.truetype(str(a.font),candidate); size=candidate; break
+    except OSError: pass
+if font is None: raise SystemExit("Profont.fon has no usable bitmap strike")
+d=ImageDraw.Draw(frame); d.rectangle((0,0,160,29),fill=(0,0,0)); d.text((9,8),"PREPARING OFF",font=font,fill=(255,255,255))
+px=frame.load(); vals=[]
+for y in range(240):
+    for x in range(400):
+        r,g,b=px[x,y]; vals.append(((r>>3)<<11)|((g>>2)<<5)|(b>>3))
+h=a.out/"off_preprocess_banner.h"
+with h.open("w",encoding="ascii") as f:
+    f.write("#pragma once\n#include <stdint.h>\nstatic const uint16_t OFF_PREP_BANNER_RGB565[400 * 240] = {\n")
+    for i in range(0,len(vals),16): f.write("  "+", ".join(f"0x{v:04x}" for v in vals[i:i+16])+",\n")
+    f.write("};\n")
+print(f"Embedded 400x240 RGB565 banner; Zacharie icon cropped to 96x96; Profont {size}px")
