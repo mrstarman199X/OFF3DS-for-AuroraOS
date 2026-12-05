@@ -837,6 +837,7 @@ extern "C" int off_easyrpg_application_main(void) {
         launch_game = true;
     }
     if (!launch_game) return 0;
+    prep_banner_end();
 
     retro_set_environment(environment);
     retro_set_video_refresh(video_refresh);
