@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import wave
@@ -79,6 +80,34 @@ def downmix_wav(source, destination) -> bool:
         return False
 
 
+def is_audio_mp3(name: str) -> bool:
+    return name.startswith("OFF.fr/Music/") and name.lower().endswith(".mp3")
+
+
+def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
+    copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
+    copied.compress_type = zipfile.ZIP_DEFLATED
+    if info:
+        copied.external_attr = info.external_attr
+        copied.create_system = info.create_system
+    with tempfile.TemporaryDirectory(prefix="off-audio-") as td:
+        wav_path = Path(td) / "converted.wav"
+        with opener() as source:
+            audio = source.read()
+        result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
+             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le",
+             str(wav_path)],
+            input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+        )
+        if result.returncode != 0 or not wav_path.is_file():
+            raise SystemExit("Could not convert OFF MP3 music to 3DS PCM WAV: " +
+                             result.stderr.decode("utf-8", "replace"))
+        with wav_path.open("rb") as source, dst.open(copied, "w") as target:
+            shutil.copyfileobj(source, target, length=1024 * 1024)
+    return True
+
+
 def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
     copied.compress_type = zipfile.ZIP_DEFLATED
@@ -114,7 +143,11 @@ def build_from_root(root: Path, output: Path) -> tuple[int, int]:
                 if path.is_file():
                     arc = "OFF.fr/" + path.relative_to(root).as_posix()
                     if is_game_file(arc):
-                        converted += write_entry(z, arc, lambda p=path: p.open("rb"))
+                        if is_audio_mp3(arc):
+                            arc = arc[:-4] + ".wav"
+                            converted += write_mp3_entry(z, arc, lambda p=path: p.open("rb"))
+                        else:
+                            converted += write_entry(z, arc, lambda p=path: p.open("rb"))
                         added += 1
         for path in sorted(root.glob("Map*.lmu")):
             arc = "OFF.fr/" + path.name
@@ -138,9 +171,15 @@ def build_from_zip(source: Path, output: Path) -> tuple[int, int]:
         for info in src.infolist():
             if info.is_dir() or not is_game_file(info.filename):
                 continue
-            converted += write_entry(
-                dst, info.filename, lambda i=info: src.open(i, "r"), info
-            )
+            if is_audio_mp3(info.filename):
+                target_name = info.filename[:-4] + ".wav"
+                converted += write_mp3_entry(
+                    dst, target_name, lambda i=info: src.open(i, "r"), info
+                )
+            else:
+                converted += write_entry(
+                    dst, info.filename, lambda i=info: src.open(i, "r"), info
+                )
             added += 1
     return added, converted
 
@@ -200,7 +239,7 @@ def main() -> int:
     if footer[:8] != FOOTER_MAGIC or struct.unpack("<II", footer[8:]) != (offset, size):
         raise SystemExit("embedded OFF pack footer failed verification")
     print(f"Embedded {count} French game files: {size:,} bytes at {offset:,}")
-    print(f"Mixed {converted} stereo music/effect files to mono for the 3DS mixer")
+    print(f"Optimized {converted} audio files for the 3DS mono mixer")
     print(f"Self-contained app: {args.app.stat().st_size:,} bytes")
     return 0
 
