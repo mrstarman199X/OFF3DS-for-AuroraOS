@@ -32,41 +32,10 @@ def valid_project(folder: Path) -> bool:
     return (folder / "RPG_RT.ldb").is_file() and (folder / "RPG_RT.lmt").is_file()
 
 
-def scan_projects(source: Path) -> list[Path]:
-    found: list[Path] = []
-
-    def walk(folder: Path, depth: int) -> None:
-        if valid_project(folder):
-            found.append(folder)
-            # Keep scanning beneath a project root too: complete OFF
-            # translations may be nested in folders with arbitrary names.
-        if depth >= 5:
-            return
-        try:
-            children = sorted(folder.iterdir(), key=lambda p: p.name.casefold())
-        except OSError:
-            return
-        for child in children:
-            if not child.is_dir() or child.is_symlink():
-                continue
-            if depth == 0 and child.name in ROOT_EXCLUDES:
-                continue
-            if child.name.startswith("."):
-                continue
-            walk(child, depth + 1)
-
-    walk(source, 0)
-    return found
-
-
 def ignore_at_root(folder: str, names: list[str]) -> set[str]:
-    # Exclude only repository/build scaffolding at the source root. Beneath
-    # that level, retain arbitrary folder names so every language pack and
-    # every EasyRPG Meta.ini override remains in its original place.
     if Path(folder).resolve() != SOURCE_ROOT:
         return set()
     return {name for name in names if name in ROOT_EXCLUDES or name in ROOT_FILE_EXCLUDES}
-
 
 SOURCE_ROOT = Path(".")
 
@@ -84,41 +53,23 @@ def convert(source: Path, destination: Path) -> list[Path]:
         if not (source / signature).is_file():
             raise SystemExit(f"Not an OFF data set: required file is missing: {signature}")
 
-    projects = scan_projects(source)
-    if not projects:
-        raise SystemExit("No OFF translation with both RPG_RT.ldb and RPG_RT.lmt was found.")
-
+    # This full-game build has one OFF project at the app-data root.
+    # Do not discover or index nested translation folders.
+    if not valid_project(source):
+        raise SystemExit("OFF root must contain RPG_RT.ldb and RPG_RT.lmt.")
     SOURCE_ROOT = source
     if destination.exists():
         shutil.rmtree(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, destination, copy_function=shutil.copy2,
                     ignore=ignore_at_root, symlinks=False)
-
-    # Confirm that all discovered project databases survived the copy.
-    copied = []
-    for project in projects:
-        relative = project.relative_to(source)
-        copied_root = destination / relative
-        if not valid_project(copied_root):
-            raise SystemExit(f"Conversion verification failed for translation folder: {relative or '.'}")
-        copied.append(relative)
-
-    if len(copied) > 32:
-        raise SystemExit(f"OFF runner supports up to 32 translations; found {len(copied)}")
-    index_path = destination / "OFF_TRANSLATIONS.idx"
-    index_path.write_text(
-        "".join((p.as_posix() if p.parts else ".") + "\n" for p in copied),
-        encoding="utf-8",
-    )
-    if len(index_path.read_text(encoding="utf-8").splitlines()) != len(copied):
-        raise SystemExit("Translation index verification failed")
-
-    return copied
+    if not valid_project(destination):
+        raise SystemExit("OFF database copy verification failed")
+    return [Path(".")]
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Convert the complete OFF multi-translation project for AuroraOS.")
+    parser = argparse.ArgumentParser(description="Package the full OFF game project for AuroraOS.")
     parser.add_argument("--source", type=Path, required=True,
                         help="OFF project/repository folder containing the original game files")
     parser.add_argument("--destination", type=Path, required=True,
@@ -126,11 +77,8 @@ def main() -> None:
     args = parser.parse_args()
 
     projects = convert(args.source, args.destination)
-    print(f"OFF AuroraOS conversion verified: {len(projects)} game database set(s)")
-    for project in projects:
-        label = project.as_posix() if str(project) != "." else "(default project at OFF root)"
-        print(f"  preserved translation project: {label}")
-    print("All other OFF files and language-specific folders were copied unchanged.")
+    print("OFF AuroraOS full-game data copy verified at the app folder root.")
+    print("Original maps, graphics, event data, and audio files were copied unchanged.")
 
 
 if __name__ == "__main__":
