@@ -104,6 +104,16 @@ def convert(source: Path, destination: Path) -> list[Path]:
             raise SystemExit(f"Conversion verification failed for translation folder: {relative or '.'}")
         copied.append(relative)
 
+    if len(copied) > 32:
+        raise SystemExit(f"OFF runner supports up to 32 translations; found {len(copied)}")
+    index_path = destination / "OFF_TRANSLATIONS.idx"
+    index_path.write_text(
+        "".join((p.as_posix() if p.parts else ".") + "\\n" for p in copied),
+        encoding="utf-8",
+    )
+    if len(index_path.read_text(encoding="utf-8").splitlines()) != len(copied):
+        raise SystemExit("Translation index verification failed")
+
     return copied
 
 
