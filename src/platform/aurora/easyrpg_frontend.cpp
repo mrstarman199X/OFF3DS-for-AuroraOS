@@ -313,7 +313,7 @@ extern "C" int off_easyrpg_application_main(void) {
         gfx_print(SCREEN_BOTTOM, 10, 28, FONT_REGULAR, COLOR_WHITE,
                   "Game data not found");
         gfx_print(SCREEN_BOTTOM, 10, 58, FONT_SMALL, COLOR_GRAY,
-                  "Add an OFF translation under the OFF app folder");
+                  "Place the OFF game files directly in the OFF app folder");
         while (app_loop() && !(hid_keys_down() & KEY_START)) {}
         return 1;
     }
