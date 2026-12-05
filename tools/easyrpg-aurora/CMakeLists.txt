@@ -85,7 +85,7 @@ target_include_directories(OFF_Aurora PRIVATE
   "${AURORA_ROOT}/include"
   "${AURORA_SDK}/runtime"
   "${AURORA_ROOT}/lib/bearssl/inc"
-  "${AURORA_ROOT}/lib/bearssl/src")
+  "${AURORA_ROOT}/lib/bearssl/src"\n  "${CMAKE_PREFIX_PATH}/include")
 target_compile_options(OFF_Aurora PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-ffunction-sections>
   $<$<COMPILE_LANGUAGE:C>:-fdata-sections>
@@ -110,9 +110,9 @@ target_link_options(OFF_Aurora PRIVATE
 target_link_libraries(OFF_Aurora PRIVATE
   "-Wl,--start-group"
   easyrpg_libretro
-  stdc++ supc++ c m gcc z)
+  stdc++ supc++ c m gcc)
 set(CMAKE_CXX_STANDARD_LIBRARIES "-Wl,--end-group -lm")
-set_property(TARGET OFF_Aurora PROPERTY LINKER_LANGUAGE CXX)
+find_package(ZLIB REQUIRED)\ntarget_link_libraries(OFF_Aurora PRIVATE ZLIB::ZLIB)\nset_property(TARGET OFF_Aurora PROPERTY LINKER_LANGUAGE CXX)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(TARGET OFF_Aurora POST_BUILD
