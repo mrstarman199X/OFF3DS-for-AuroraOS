@@ -94,3 +94,33 @@ void *off_platform_read_file(const char *relative, size_t *size) {
     return fs_read_file(path, size);
 }
 void off_platform_free(void *memory) { free(memory); }
+
+int off_platform_audio_available(void) { return snd_available() ? 1 : 0; }
+int off_platform_audio_load_wav(const char *relative) {
+    char path[768];
+    if (!relative || !game_directory[0] || relative[0] == '/' ||
+        strstr(relative, "..")) return -1;
+    if (snprintf(path, sizeof(path), "%s/%s", game_directory, relative) >=
+        (int)sizeof(path)) return -1;
+    return snd_load(path);
+}
+void off_platform_audio_play_effect(int handle, int volume) {
+    if (handle >= 0) {
+        if (volume < 0) volume = 0;
+        if (volume > 100) volume = 100;
+        snd_play_volume(handle, volume);
+    }
+}
+void off_platform_audio_play_music(int handle, int volume) {
+    if (handle >= 0) {
+        if (volume < 0) volume = 0;
+        if (volume > 100) volume = 100;
+        snd_music_volume(handle, volume);
+    }
+}
+void off_platform_audio_stop_music(void) { snd_stop_music(); }
+void off_platform_audio_release_all(void) {
+    snd_stop_music();
+    snd_stop_sounds();
+    snd_unload_all();
+}
