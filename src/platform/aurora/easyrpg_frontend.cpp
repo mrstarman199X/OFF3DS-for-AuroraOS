@@ -21,6 +21,8 @@
 #include <initializer_list>
 
 extern "C" int off_choose_game_directory(char *out, size_t cap);
+extern "C" size_t off_aurora_audio_batch(const int16_t *input, size_t frames);
+extern "C" void off_aurora_audio_enable(int enabled);
 
 namespace {
 bool exit_requested = false;
@@ -33,6 +35,7 @@ bool dedan_battle_ready = false;
 bool dedan_battle_failed = false;
 bool dedan_profile_ready = false;
 bool dedan_profile_failed = false;
+retro_audio_callback audio_output = {};
 
 uint32_t key_mask(unsigned id) {
     switch (id) {
@@ -105,9 +108,13 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
         case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
             if (data) *static_cast<const char **>(data) = save_path;
             return data != nullptr;
-        case RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK:
-            /* PCM output is connected separately; do not claim audio support. */
-            return false;
+        case RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK: {
+            auto *callback = static_cast<retro_audio_callback *>(data);
+            if (!callback || !callback->callback || !callback->set_state)
+                return false;
+            audio_output = *callback;
+            return true;
+        }
         case RETRO_ENVIRONMENT_GET_VFS_INTERFACE:
             /* Use EasyRPG's native stdio filesystem, backed by AuroraOS SD I/O. */
             return false;
@@ -348,7 +355,7 @@ extern "C" int off_easyrpg_application_main(void) {
     retro_set_environment(environment);
     retro_set_video_refresh(video_refresh);
     retro_set_audio_sample(nullptr);
-    retro_set_audio_sample_batch(nullptr);
+    retro_set_audio_sample_batch(off_aurora_audio_batch);
     retro_set_input_poll(input_poll);
     retro_set_input_state(input_state);
     retro_init();
@@ -364,13 +371,18 @@ extern "C" int off_easyrpg_application_main(void) {
         return 2;
     }
     core_loaded = true;
+    if (audio_output.set_state) audio_output.set_state(true);
+    off_aurora_audio_enable(1);
 
     while (app_loop() && !exit_requested) {
         if (frame_time_callback) frame_time_callback(16667);
         retro_run();
+        if (audio_output.callback) audio_output.callback();
         draw_bottom_status();
     }
 
+    off_aurora_audio_enable(0);
+    if (audio_output.set_state) audio_output.set_state(false);
     if (core_loaded) retro_unload_game();
     retro_deinit();
     return 0;
