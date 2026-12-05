@@ -37,8 +37,8 @@ int main(void) {
             if(hid_keys_down()&KEY_A) { off_engine_run(game); }
         } else {
             gfx_print(SCREEN_BOTTOM,16,24,FONT_REGULAR,COLOR_WHITE,"Game data not found");
-            gfx_print(SCREEN_BOTTOM,16,58,FONT_SMALL,COLOR_GRAY,"Place a game folder beside OFF.bin");
-            gfx_print(SCREEN_BOTTOM,16,78,FONT_SMALL,COLOR_GRAY,"It must contain RPG_RT.ldb and .lmt");
+            gfx_print(SCREEN_BOTTOM,16,58,FONT_SMALL,COLOR_GRAY,"Place game data in OFF's app folder");
+            gfx_print(SCREEN_BOTTOM,16,78,FONT_SMALL,COLOR_GRAY,"Folder must contain RPG_RT.ldb and RPG_RT.lmt");
         }
         if(hid_keys_down()&KEY_START) break;
     }
