@@ -37,6 +37,7 @@ extern "C" int off_delete_image_cache(const char *game_dir, unsigned *deleted);
 namespace {
 bool exit_requested = false;
 bool core_loaded = false;
+std::string off_active_game_dir;
 uint32_t current_keys = 0;
 retro_frame_time_callback_t frame_time_callback = nullptr;
 const char *system_path = nullptr;
@@ -192,13 +193,17 @@ int off_aurora_preprocess_progress(unsigned current, unsigned total) {
     gfx_clear(SCREEN_BOTTOM, RGB(0, 0, 0));
 
     static BitmapRef progress_canvas = Bitmap::Create(320, 240, false);
-    static Window_Base progress_window(4, 144, 312, 92);
+    static Window progress_window;
     static bool configured = false;
     if (!configured) {
         progress_window.SetVisible(false);
         configured = true;
     }
-    progress_window.SetWindowskin(Cache::System());
+    progress_window.SetX(4);
+    progress_window.SetY(144);
+    progress_window.SetWidth(312);
+    progress_window.SetHeight(92);
+    progress_window.SetWindowskin(off_load_patch_skin(off_active_game_dir.c_str()));
     progress_window.SetStretch(true);
     progress_window.SetBackOpacity(192);
     progress_window.SetFrameOpacity(255);
@@ -289,15 +294,20 @@ void off_menu_draw_background(const char *game_dir, const char *section);
 void off_patch_draw_textbox(const char *title,
                             const std::vector<std::string> &lines,
                             int selected, const char *footer);
+BitmapRef off_load_patch_skin(const char *game_dir);
 
 bool off_purification_begin(const char *game_dir) {
     prep_banner_begin();
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
     if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     static BitmapRef begin_canvas = Bitmap::Create(320, 240, false);
-    static Window_Base begin_window(4, 70, 312, 92);
+    static Window begin_window;
     begin_window.SetVisible(false);
-    begin_window.SetWindowskin(Cache::System());
+    begin_window.SetX(4);
+    begin_window.SetY(70);
+    begin_window.SetWidth(312);
+    begin_window.SetHeight(92);
+    begin_window.SetWindowskin(off_load_patch_skin(game_dir));
     begin_window.SetStretch(true);
     begin_window.SetBackOpacity(192);
     begin_window.SetFrameOpacity(255);
@@ -380,6 +390,36 @@ GfxImage *off_load_menu_png(const std::string &path) {
     return out;
 }
 
+BitmapRef off_load_patch_skin(const char *game_dir) {
+    static BitmapRef cached_skin;
+    static std::string cached_directory;
+    if (!game_dir || !*game_dir) return {};
+    if (cached_skin && cached_directory == game_dir) return cached_skin;
+
+    GfxImage *image = off_load_menu_png(std::string(game_dir) +
+                                        "/System/Boxxsystem.png");
+    if (!image)
+        image = off_load_menu_png(std::string(game_dir) +
+                                  "/System/system4.png");
+    if (!image) return {};
+
+    BitmapRef skin = Bitmap::Create(image->w, image->h, true);
+    if (skin && skin->pixels()) {
+        auto *destination = static_cast<uint32_t *>(skin->pixels());
+        const size_t pitch = static_cast<size_t>(skin->pitch()) / sizeof(uint32_t);
+        for (int y = 0; y < image->h; ++y)
+            std::memcpy(destination + static_cast<size_t>(y) * pitch,
+                        image->pixels + static_cast<size_t>(y) * image->w,
+                        static_cast<size_t>(image->w) * sizeof(uint32_t));
+    }
+    gfx_image_free(image);
+    if (skin) {
+        cached_skin = skin;
+        cached_directory = game_dir;
+    }
+    return skin;
+}
+
 void off_menu_load_assets(const char *game_dir) {
     if (off_menu_asset_dir == game_dir) return;
     if (off_menu_title) gfx_image_free(off_menu_title);
@@ -419,9 +459,13 @@ void off_patch_draw_textbox(const char *title,
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
     if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     static BitmapRef canvas = Bitmap::Create(320, 240, false);
-    static Window_Base window(4, 8, 312, 224);
+    static Window window;
     window.SetVisible(false);
-    window.SetWindowskin(Cache::System());
+    window.SetX(4);
+    window.SetY(8);
+    window.SetWidth(312);
+    window.SetHeight(224);
+    window.SetWindowskin(off_load_patch_skin(off_active_game_dir.c_str()));
     window.SetStretch(true);
     window.SetBackOpacity(208);
     window.SetFrameOpacity(255);
@@ -793,6 +837,7 @@ extern "C" int off_easyrpg_application_main(void) {
 
     system_path = app_dir();
     save_path = game_dir;
+    off_active_game_dir = game_dir;
 
     bool launch_game = false;
     const bool patch_installed = off_patch_is_installed(game_dir);
