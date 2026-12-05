@@ -12,12 +12,15 @@
 #define TILE_SIZE 16
 
 typedef struct { int x,y; char name[40]; } OffEvent;
+typedef struct { int code, indent, param_count, params[16]; char text[192]; } OffCommand;
 typedef struct {
     int width, height, chipset, scroll;
     int16_t *lower, *upper;
     size_t cells, upper_cells;
     OffEvent events[128];
     int event_count;
+    OffCommand commands[256];
+    int command_count;
 } OffMap;
 
 static int read_var(const unsigned char *p, size_t n, size_t *at, uint32_t *out) {
@@ -35,6 +38,46 @@ static uint16_t le16(const unsigned char *p) {
 static void map_free(OffMap *m) {
     free(m->lower); free(m->upper); memset(m, 0, sizeof(*m));
 }
+static void parse_event_commands(const unsigned char *b, size_t start, size_t end, OffMap *m) {
+    size_t q=start;
+    while(q+4<=end && memcmp(b+q,"\\0\\0\\0\\0",4)!=0 && m->command_count<256) {
+        uint32_t code,indent,sl,pc,v; OffCommand *c=&m->commands[m->command_count];
+        if(!read_var(b,end,&q,&code) || !read_var(b,end,&q,&indent) || !read_var(b,end,&q,&sl) || sl>end-q) break;
+        c->code=(int)code; c->indent=(int)indent;
+        {
+            size_t take=sl<sizeof(c->text)-1?sl:sizeof(c->text)-1;
+            memcpy(c->text,b+q,take); c->text[take]=0;
+        }
+        q+=sl;
+        if(!read_var(b,end,&q,&pc) || pc>1024) break;
+        c->param_count=(int)(pc<16?pc:16);
+        for(v=0;v<pc;v++) {
+            uint32_t value;
+            if(!read_var(b,end,&q,&value)) return;
+            if(v<16)c->params[v]=(int)value;
+        }
+        m->command_count++;
+    }
+}
+static void parse_event_pages(const unsigned char *b, size_t start, size_t end, OffMap *m) {
+    size_t q=start; uint32_t count,n;
+    if(!read_var(b,end,&q,&count) || count>128) return;
+    for(n=0;n<count;n++) {
+        uint32_t record;
+        if(!read_var(b,end,&q,&record)) return;
+        while(q<end) {
+            uint32_t id,len; size_t field_end;
+            if(!read_var(b,end,&q,&id)) return;
+            if(id==0) break;
+            if(!read_var(b,end,&q,&len) || len>end-q) return;
+            field_end=q+len;
+            if(id==0x34 && m->command_count==0)
+                parse_event_commands(b,q,field_end,m);
+            q=field_end;
+        }
+    }
+}
+
 static int load_map(const char *path, OffMap *m) {
     FILE *f = fopen(path, "rb"); long sz; unsigned char *buf; size_t at = 0;
     if (!f) return 0;
@@ -71,6 +114,8 @@ static int load_map(const char *path, OffMap *m) {
                         if(fid==1 && flen) {
                             size_t take=flen<sizeof(ename)-1?flen:sizeof(ename)-1;
                             memcpy(ename,buf+q,take); ename[take]=0;
+                        } else if(fid==5 && flen && m->command_count==0) {
+                            parse_event_pages(buf,q,fend,m);
                         } else if(fid==2 && flen) { size_t z=q; uint32_t v; if(read_var(buf,fend,&z,&v)) ex=(int)v; }
                         else if(fid==3 && flen) { size_t z=q; uint32_t v; if(read_var(buf,fend,&z,&v)) ey=(int)v; }
                         q=fend;
