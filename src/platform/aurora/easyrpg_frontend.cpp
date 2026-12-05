@@ -152,10 +152,15 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
             hidden_from_scene = true;
         }
 
-        bottom_window.SetX(0);
-        bottom_window.SetY(0);
-        bottom_window.SetWidth(320);
-        bottom_window.SetHeight(240);
+        /* Move only the RPG Maker message window to the touchscreen.
+           Keep its real game dimensions: making this 320x240 was the bug
+           that copied a full-screen panel instead of just the dialogue box. */
+        const int message_width = std::max(1, message->GetWidth());
+        const int message_height = std::max(1, message->GetHeight());
+        bottom_window.SetWidth(message_width);
+        bottom_window.SetHeight(message_height);
+        bottom_window.SetX(std::max(0, (320 - message_width) / 2));
+        bottom_window.SetY(std::max(0, 240 - message_height - 8));
         bottom_window.SetWindowskin(message->GetWindowskin());
         bottom_window.SetStretch(message->GetStretch());
         bottom_window.SetFont(message->GetFont());
