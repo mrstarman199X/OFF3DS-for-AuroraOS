@@ -220,7 +220,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                     if(!party[0].hp)party[0].alive=0;
                 }
             }
-            party[0].defending=0;turn=0;
+            party[0].defending=0;turn=0;selected=0;
         }
         {
             int alive=0;for(i=0;i<foe_n;i++)alive+=foes[i].alive;
