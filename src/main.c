@@ -80,7 +80,7 @@ static void save_project_index(const char *base) {
         }
         if (!relative || !safe_relative_path(relative)) continue;
         fwrite(relative, 1, strlen(relative), fp);
-        fputc('\\n', fp);
+        fputc(10, fp);
     }
     fclose(fp);
 }
