@@ -60,6 +60,7 @@ jobs:
           # Runtime discovery accepts any immediate child folder name.
           cat > package/BUILD_INFO.txt <<'INFO'
           OFF for AuroraOS - native map-runtime test build
+          Requires AuroraOS Beta 6 v0.1.5 or later (AURC C-app support).
           Install the contents of SD/ to the root of the 3DS SD card.
           No game data is bundled. Put your complete game folder inside SD/Aurora/Apps/C/OFF/ using any folder name (for example English). It must contain RPG_RT.ldb and RPG_RT.lmt.
           INFO
