@@ -221,33 +221,40 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
      * party heading or debug/status copy is drawn.
      */
     static BitmapRef status_canvas = Bitmap::Create(320, 240, false);
-    static Window_Base status_window(0, 0, 320, 240);
-    static bool status_window_hidden = false;
+    static Window_Base actor0(4, 4, 154, 114);
+    static Window_Base actor1(162, 4, 154, 114);
+    static Window_Base actor2(4, 122, 154, 114);
+    static Window_Base actor3(162, 122, 154, 114);
+    static Window_Base *actor_windows[4] = {
+        &actor0, &actor1, &actor2, &actor3
+    };
+    static bool windows_hidden = false;
     static std::string rendered_state;
-    if (!status_window_hidden) {
-        status_window.SetVisible(false);
-        status_window_hidden = true;
+    if (!windows_hidden) {
+        for (Window_Base *window : actor_windows)
+            window->SetVisible(false);
+        windows_hidden = true;
     }
 
-    status_window.SetX(0);
-    status_window.SetY(0);
-    status_window.SetWidth(320);
-    status_window.SetHeight(240);
-    status_window.SetWindowskin(Cache::System());
-    status_window.SetStretch(true);
-    status_window.SetBackOpacity(224);
-    status_window.SetFrameOpacity(255);
-    status_window.SetContentsOpacity(255);
-    status_window.SetOpacity(255);
-    if (message)
-        status_window.SetFont(message->GetFont());
-    else
-        status_window.SetFont(Font::DefaultBitmapFont());
+    const BitmapRef skin = Cache::System();
+    for (Window_Base *window : actor_windows) {
+        window->SetWindowskin(skin);
+        window->SetStretch(true);
+        window->SetBackOpacity(224);
+        window->SetFrameOpacity(255);
+        window->SetContentsOpacity(255);
+        window->SetOpacity(255);
+        if (message)
+            window->SetFont(message->GetFont());
+        else
+            window->SetFont(Font::DefaultBitmapFont());
+    }
 
     /*
-     * Redraw actor data only when it changes. DrawActorFace uses EasyRPG's
-     * asynchronous FaceSet loader and palette-index transparency, so the
-     * sprite-sheet background is never painted as part of a portrait.
+     * Each character gets one real RPG Maker window. EasyRPG's FaceSet
+     * loader selects the correct 48x48 cell and applies palette-index
+     * transparency, so the sprite sheet's colored backing is not displayed.
+     * Only rebuild contents when actor data changes; face requests are async.
      */
     std::string state;
     const int count = (Main_Data::game_party && Main_Data::game_actors)
@@ -264,25 +271,24 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
     }
 
     if (state != rendered_state) {
-        status_window.CancelFace();
-        status_window.GetContents()->Clear();
+        for (Window_Base *window : actor_windows) {
+            window->CancelFace();
+            window->GetContents()->Clear();
+        }
         for (int i = 0; i < count; ++i) {
             Game_Actor &actor = (*Main_Data::game_party)[i];
-            const int col = i & 1;
-            const int row = i >> 1;
-            const int x = col * 152 + 4;
-            const int y = row * 104 + 4;
-
-            status_window.DrawActorFace(actor, x, y + 5);
-            status_window.DrawActorName(actor, x + 54, y + 8);
-            status_window.DrawActorHp(actor, x + 54, y + 38, 4, true);
-            status_window.DrawActorSp(actor, x + 54, y + 64, 4, true);
+            Window_Base &window = *actor_windows[i];
+            window.DrawActorFace(actor, 2, 12);
+            window.DrawActorName(actor, 56, 8);
+            window.DrawActorHp(actor, 56, 38, 4, true);
+            window.DrawActorSp(actor, 56, 64, 4, true);
         }
         rendered_state = state;
     }
 
     status_canvas->Clear();
-    status_window.Draw(*status_canvas);
+    for (Window_Base *window : actor_windows)
+        window->Draw(*status_canvas);
     const auto *status_pixels = static_cast<const uint32_t *>(status_canvas->pixels());
     const size_t status_pitch = static_cast<size_t>(status_canvas->pitch()) /
                                 sizeof(uint32_t);
