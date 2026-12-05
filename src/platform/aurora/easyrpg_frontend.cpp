@@ -648,7 +648,9 @@ extern "C" int off_easyrpg_application_main(void) {
     save_path = game_dir;
 
     bool launch_game = false;
-    bool enter_menu = launch_patch_menu;
+    const bool patch_installed = off_patch_is_installed(game_dir);
+    /* First install needs the builder; later launches enter it only with A held. */
+    bool enter_menu = !patch_installed || launch_patch_menu;
     while (!launch_game && app_loop()) {
         if (!enter_menu) { launch_game = true; break; }
         const int action = off_patch_manager_menu(game_dir);
