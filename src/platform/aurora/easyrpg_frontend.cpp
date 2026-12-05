@@ -223,6 +223,7 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
     static BitmapRef status_canvas = Bitmap::Create(320, 240, false);
     static Window_Base status_window(0, 0, 320, 240);
     static bool status_window_hidden = false;
+    static std::string rendered_state;
     if (!status_window_hidden) {
         status_window.SetVisible(false);
         status_window_hidden = true;
@@ -243,12 +244,28 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
     else
         status_window.SetFont(Font::DefaultBitmapFont());
 
-    status_canvas->Clear();
-    status_window.GetContents()->Clear();
-    if (!Main_Data::game_party || !Main_Data::game_actors) {
-        status_window.Draw(*status_canvas);
-    } else {
-        const int count = std::min(4, Main_Data::game_party->GetBattlerCount());
+    /*
+     * Redraw actor data only when it changes. DrawActorFace uses EasyRPG's
+     * asynchronous FaceSet loader and palette-index transparency, so the
+     * sprite-sheet background is never painted as part of a portrait.
+     */
+    std::string state;
+    const int count = (Main_Data::game_party && Main_Data::game_actors)
+        ? std::min(4, Main_Data::game_party->GetBattlerCount()) : 0;
+    for (int i = 0; i < count; ++i) {
+        Game_Actor &actor = (*Main_Data::game_party)[i];
+        state += std::string(actor.GetName()) + "|" +
+                 std::string(actor.GetFaceName()) + "|" +
+                 std::to_string(actor.GetFaceIndex()) + "|" +
+                 std::to_string(actor.GetHp()) + "|" +
+                 std::to_string(actor.GetMaxHp()) + "|" +
+                 std::to_string(actor.GetSp()) + "|" +
+                 std::to_string(actor.GetMaxSp()) + ";";
+    }
+
+    if (state != rendered_state) {
+        status_window.CancelFace();
+        status_window.GetContents()->Clear();
         for (int i = 0; i < count; ++i) {
             Game_Actor &actor = (*Main_Data::game_party)[i];
             const int col = i & 1;
@@ -258,12 +275,14 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
 
             status_window.DrawActorFace(actor, x, y + 5);
             status_window.DrawActorName(actor, x + 54, y + 8);
-            status_window.DrawActorHpValue(actor, x + 54, y + 38);
-            status_window.DrawActorSpValue(actor, x + 54, y + 64);
+            status_window.DrawActorHp(actor, x + 54, y + 38, 4, true);
+            status_window.DrawActorSp(actor, x + 54, y + 64, 4, true);
         }
-        status_window.Draw(*status_canvas);
+        rendered_state = state;
     }
 
+    status_canvas->Clear();
+    status_window.Draw(*status_canvas);
     const auto *status_pixels = static_cast<const uint32_t *>(status_canvas->pixels());
     const size_t status_pitch = static_cast<size_t>(status_canvas->pitch()) /
                                 sizeof(uint32_t);
