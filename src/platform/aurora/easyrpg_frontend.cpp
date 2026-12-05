@@ -8,7 +8,6 @@
 #include "game_actors.h"
 #include "game_battle.h"
 #include "game_party.h"
-#include "lcf_data.h"
 #include "main_data.h"
 #include "player.h"
 #include <lcf/reader_util.h>
