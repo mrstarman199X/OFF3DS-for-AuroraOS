@@ -286,6 +286,9 @@ void off_patch_remove_marker(const char *game_dir) {
 }
 
 void off_menu_draw_background(const char *game_dir, const char *section);
+void off_patch_draw_textbox(const char *title,
+                            const std::vector<std::string> &lines,
+                            int selected, const char *footer);
 
 bool off_purification_begin(const char *game_dir) {
     prep_banner_begin();
