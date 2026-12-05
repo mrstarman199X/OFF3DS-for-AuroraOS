@@ -7,6 +7,8 @@
 #include "game_actor.h"
 #include "game_actors.h"
 #include "game_battle.h"
+#include "game_message.h"
+#include "window_message.h"
 #include "game_party.h"
 #include "main_data.h"
 #include "player.h"
@@ -129,10 +131,98 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
     }
 }
 
+
+void draw_bottom_message_window(const void *frame, unsigned frame_width,
+                                unsigned frame_height, size_t pitch) {
+    static bool initialized = false;
+    static int previous_x = -1, previous_y = -1;
+    static int previous_w = 0, previous_h = 0;
+
+    constexpr uint32_t background = RGB(128, 128, 128);
+    if (!initialized) {
+        gfx_clear(SCREEN_BOTTOM, background);
+        initialized = true;
+        gfx_mark(SCREEN_BOTTOM);
+    }
+
+    auto clear_previous = [&]() {
+        if (previous_w > 0 && previous_h > 0) {
+            gfx_rect(SCREEN_BOTTOM, previous_x, previous_y,
+                     previous_w, previous_h, background);
+            previous_x = previous_y = -1;
+            previous_w = previous_h = 0;
+        }
+    };
+
+    Window_Message *message = Game_Message::GetWindow();
+    if (!frame || !message || !message->IsMessagePending()) {
+        clear_previous();
+        gfx_mark(SCREEN_BOTTOM);
+        return;
+    }
+
+    int sx = message->GetX();
+    int sy = message->GetY();
+    int width = message->GetWidth();
+    int height = message->GetHeight();
+    if (sx < 0) { width += sx; sx = 0; }
+    if (sy < 0) { height += sy; sy = 0; }
+    if (sx >= static_cast<int>(frame_width) ||
+        sy >= static_cast<int>(frame_height)) {
+        clear_previous();
+        gfx_mark(SCREEN_BOTTOM);
+        return;
+    }
+    if (sx + width > static_cast<int>(frame_width))
+        width = static_cast<int>(frame_width) - sx;
+    if (sy + height > static_cast<int>(frame_height))
+        height = static_cast<int>(frame_height) - sy;
+    if (width <= 0 || height <= 0 || width > 320 || height > 240) {
+        clear_previous();
+        gfx_mark(SCREEN_BOTTOM);
+        return;
+    }
+
+    const int dx = (320 - width) / 2;
+    const int dy = (240 - height) / 2;
+    if (dx != previous_x || dy != previous_y ||
+        width != previous_w || height != previous_h)
+        clear_previous();
+
+    uint8_t *fb = gfx_framebuffer(SCREEN_BOTTOM);
+    if (!fb) return;
+    const auto *bytes = static_cast<const uint8_t *>(frame);
+    for (int y = 0; y < height; ++y) {
+        const auto *row = reinterpret_cast<const uint32_t *>(
+            bytes + static_cast<size_t>(sy + y) * pitch);
+        for (int x = 0; x < width; ++x) {
+            const uint32_t pixel = row[sx + x];
+            const size_t at =
+                (static_cast<size_t>(dx + x) * 240u +
+                 static_cast<size_t>(239 - (dy + y))) * 3u;
+            fb[at + 0] = static_cast<uint8_t>(pixel);
+            fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+            fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+        }
+    }
+    previous_x = dx;
+    previous_y = dy;
+    previous_w = width;
+    previous_h = height;
+    gfx_mark(SCREEN_BOTTOM);
+}
+
 void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
                                   unsigned height, size_t pitch) {
-    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
-    if (!data || !width || !height) return;
+    static bool top_initialized = false;
+    static int previous_draw_width = 0;
+    static int previous_draw_height = 0;
+    if (!data || !width || !height) {
+        gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+        gfx_mark(SCREEN_TOP);
+        draw_bottom_message_window(nullptr, 0, 0, 0);
+        return;
+    }
 
     /* Preserve the 4:3 game image on the wider 400x240 top screen. */
     int draw_w = 320;
@@ -145,7 +235,20 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
         draw_w = static_cast<int>(
             (static_cast<uint64_t>(width) * 240u) / height);
     }
-    if (draw_w <= 0 || draw_h <= 0) return;
+    if (draw_w <= 0 || draw_h <= 0) {
+        draw_bottom_message_window(nullptr, width, height, pitch);
+        return;
+    }
+
+    /* Clear only at startup or when the output geometry changes. The
+       previous version cleared all 400x240 pixels before every 320x240 copy. */
+    if (!top_initialized || draw_w != previous_draw_width ||
+        draw_h != previous_draw_height) {
+        gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+        top_initialized = true;
+        previous_draw_width = draw_w;
+        previous_draw_height = draw_h;
+    }
 
     const int left = (400 - draw_w) / 2;
     const int top = (240 - draw_h) / 2;
@@ -193,6 +296,7 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
         }
     }
     gfx_mark(SCREEN_TOP);
+    draw_bottom_message_window(data, width, height, pitch);
 }
 
 std::string canonical_name(std::string_view name) {
@@ -220,47 +324,7 @@ int find_dedan_troop() {
     return 0;
 }
 
-void draw_bottom_status() {
-    gfx_clear(SCREEN_BOTTOM, RGB(12, 12, 18));
-    gfx_print(SCREEN_BOTTOM, 10, 8, FONT_TITLE, COLOR_WHITE, "OFF");
-    gfx_print(SCREEN_BOTTOM, 10, 34, FONT_SMALL, COLOR_GRAY,
-              "DEDAN BATTLE TEST");
 
-    if (dedan_battle_failed) {
-        gfx_print(SCREEN_BOTTOM, 10, 78, FONT_REGULAR, COLOR_WHITE,
-                  "Dedan encounter not found in RPG_RT.ldb");
-        return;
-    }
-    if (!Main_Data::game_party || !dedan_battle_ready) {
-        gfx_print(SCREEN_BOTTOM, 10, 78, FONT_REGULAR, COLOR_WHITE,
-                  "Loading OFF battle data...");
-        return;
-    }
-
-    const auto &actors = Main_Data::game_party->GetActors();
-    int y = 66;
-    int actor_index = 0;
-    for (const auto &actor_ref : actors) {
-        const Game_Actor *actor = actor_ref;
-        if (!actor) continue;
-        const char *name = actor_index == 0 ? "THE BATTER" : "ADD-ON ALPHA";
-        char line[96];
-        std::snprintf(line, sizeof(line), "LV %d  HP %d/%d  MP %d/%d",
-                      actor->GetLevel(), actor->GetHp(), actor->GetMaxHp(),
-                      actor->GetSp(), actor->GetMaxSp());
-        gfx_print(SCREEN_BOTTOM, 10, y, FONT_SMALL, COLOR_WHITE, name);
-        gfx_print(SCREEN_BOTTOM, 10, y + 18, FONT_SMALL, COLOR_GRAY, line);
-        y += 76;
-        ++actor_index;
-        if (y > 220) break;
-    }
-    if (dedan_profile_failed)
-        gfx_print(SCREEN_BOTTOM, 10, 214, FONT_SMALL, COLOR_GRAY,
-                  "Actor/item IDs missing; using database test party");
-    else if (!dedan_profile_ready)
-        gfx_print(SCREEN_BOTTOM, 10, 214, FONT_SMALL, COLOR_GRAY,
-                  "Preparing test party...");
-}
 } // namespace
 
 /* Called by the libretro bootstrap before Player::Run() creates the logo scene.
@@ -378,7 +442,6 @@ extern "C" int off_easyrpg_application_main(void) {
         if (frame_time_callback) frame_time_callback(16667);
         retro_run();
         if (audio_output.callback) audio_output.callback();
-        draw_bottom_status();
     }
 
     off_aurora_audio_enable(0);
