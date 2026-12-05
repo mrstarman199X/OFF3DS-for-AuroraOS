@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 elf = Path(sys.argv[1])
 out = Path(sys.argv[2])
@@ -24,6 +24,7 @@ if portrait.width != portrait.height:
 background = Image.new("RGBA", portrait.size, (128, 128, 128, 255))
 background.alpha_composite(portrait)
 icon_image = background.convert("RGB").resize((32, 32), Image.Resampling.LANCZOS)
+icon_image = ImageEnhance.Sharpness(icon_image).enhance(1.2)
 
 # AuroraOS AIC1: 8-byte header followed by 32x32 little-endian RGB565.
 icon = bytearray((65, 73, 67, 49, 0, 0, 0, 0))
