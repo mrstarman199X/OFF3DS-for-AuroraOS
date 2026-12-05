@@ -55,6 +55,8 @@ static int is_off_asset_directory(const char *name) {
     return 0;
 }
 
+static void add_project(const char *path);
+
 static int safe_relative_path(const char *path) {
     const char *p = path;
     if (!path || !*path || path[0] == '/' || path[0] == '\\') return 0;
@@ -79,7 +81,7 @@ static int load_project_index(const char *base) {
     while (fgets(relative, sizeof(relative), fp) && project_count < OFF_MAX_PROJECTS) {
         size_t n = strlen(relative);
         char full[OFF_PATH_CAP];
-        while (n && (relative[n - 1] == '\\n' || relative[n - 1] == '\\r'))
+        while (n && (relative[n - 1] == '\n' || relative[n - 1] == '\r'))
             relative[--n] = 0;
         if (!n || !safe_relative_path(relative)) continue;
         if (strcmp(relative, ".") == 0) {
