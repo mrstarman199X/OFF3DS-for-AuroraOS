@@ -60,6 +60,14 @@ void off_platform_blit_rgb565(int screen, const uint16_t *pixels,
 int off_platform_set_game_directory(const char *path);
 void *off_platform_read_file(const char *relative_path, size_t *size);
 void off_platform_free(void *memory);
+
+/* AuroraOS PCM output hooks; the engine owns decoding and resampling. */
+int off_platform_audio_available(void);
+int off_platform_audio_load_wav(const char *relative_path);
+void off_platform_audio_play_effect(int handle, int volume);
+void off_platform_audio_play_music(int handle, int volume);
+void off_platform_audio_stop_music(void);
+void off_platform_audio_release_all(void);
 const char *off_platform_game_directory(void);
 
 #ifdef __cplusplus
