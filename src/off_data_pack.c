@@ -175,10 +175,7 @@ int off_data_pack_prepare(char *out, size_t capacity) {
             ok = 0; break;
         }
         n = strlen(destination);
-        if (st.m_is_directory) {
-            if (!fs_mkdir(destination) && !fs_is_dir(destination)) { ok = 0; break; }
-            continue;
-        }
+        if (st.m_is_directory) continue;
         if (!make_parent(destination) ||
             !mz_zip_reader_extract_to_file(&zip, i, destination, 0)) {
             ok = 0; break;
