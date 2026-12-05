@@ -30,14 +30,17 @@ typedef struct {
 } OffBattleActor;
 
 typedef struct {
-    int id, type, scope, sp_cost, power, hit, animation_id;\n    int physical_rate, magical_rate, variance, reverse_state_effect;\n    uint32_t state_effects, attribute_effects;
+    int id, type, scope, sp_cost, power, hit, animation_id;
+    int physical_rate, magical_rate, variance, reverse_state_effect;
+    uint32_t state_effects, attribute_effects;
     int affect_hp, affect_sp, affect_attack, affect_defense, affect_spirit, affect_agility;
     char name[64], description[128];
 } OffBattleSkill;
 
 typedef struct {
     int id, type, uses, price, recover_hp, recover_hp_rate, recover_sp, recover_sp_rate;
-    int skill_id, state_chance, ko_only;\n    uint32_t state_set;
+    int skill_id, state_chance, ko_only;
+    uint32_t state_set;
     char name[64], description[128];
 } OffBattleItem;
 
@@ -68,7 +71,9 @@ extern int off_battle_db_valid;
 
 /* Loads the RPG Maker 2003 combat database directly from RPG_RT.ldb. */
 int off_battle_database_load(const char *game_dir, OffBattleDatabase *out);
-int off_battle_run_test(const char *game_dir, int troop_id);\n\nconst OffBattleActor *off_battle_actor(const OffBattleDatabase *db, int id);
+int off_battle_run_test(const char *game_dir, int troop_id);
+
+const OffBattleActor *off_battle_actor(const OffBattleDatabase *db, int id);
 const OffBattleSkill *off_battle_skill(const OffBattleDatabase *db, int id);
 const OffBattleItem *off_battle_item(const OffBattleDatabase *db, int id);
 const OffBattleState *off_battle_state(const OffBattleDatabase *db, int id);
