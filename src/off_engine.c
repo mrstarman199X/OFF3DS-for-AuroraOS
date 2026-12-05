@@ -68,6 +68,58 @@ static int load_map(const char *path, OffMap *m) {
     if (!m->lower || m->cells < (size_t)m->width * (size_t)m->height) return 0;
     return 1;
 }
+static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t cap) {
+    char path[640]; FILE *f; long size; unsigned char *b; size_t at=0;
+    snprintf(path,sizeof(path),"%s/RPG_RT.ldb",game_dir);
+    f=fopen(path,"rb"); if(!f)return 0;
+    fseek(f,0,SEEK_END); size=ftell(f); rewind(f);
+    if(size<12 || size>16*1024*1024){fclose(f);return 0;}
+    b=(unsigned char*)malloc((size_t)size); if(!b){fclose(f);return 0;}
+    if(fread(b,1,(size_t)size,f)!=(size_t)size){fclose(f);free(b);return 0;} fclose(f);
+    if(memcmp(b,"LcfDataBase",11)!=0){free(b);return 0;}
+    at=11;
+    while(at<(size_t)size){
+        uint32_t id,len; size_t end;
+        if(!read_var(b,(size_t)size,&at,&id)||id==0)break;
+        if(!read_var(b,(size_t)size,&at,&len)||len>(size_t)size-at)break;
+        end=at+len;
+        if(id==0x14){
+            uint32_t count; size_t q=at;
+            if(read_var(b,end,&q,&count) && count<2048){
+                uint32_t n;
+                for(n=0;n<count && q<end;n++){
+                    uint32_t rec; char name[256]="";
+                    if(!read_var(b,end,&q,&rec))break;
+                    while(q<end){
+                        uint32_t fid,flen; size_t fend;
+                        if(!read_var(b,end,&q,&fid))break;
+                        if(fid==0)break;
+                        if(!read_var(b,end,&q,&flen)||flen>end-q){q=end;break;}
+                        fend=q+flen;
+                        if(fid==2 && flen){
+                            size_t take=flen<sizeof(name)-1?flen:sizeof(name)-1;
+                            memcpy(name,b+q,take); name[take]=0;
+                        }
+                        q=fend;
+                    }
+                    if((int)rec==wanted && name[0]){
+                        strncpy(out,name,cap-1); out[cap-1]=0; free(b); return 1;
+                    }
+                }
+            }
+        }
+        at=end;
+    }
+    free(b); return 0;
+}
+static void draw_chip_tile(const GfxImage *img, int tile, int x, int y) {
+    int cols;
+    if(!img || tile<0 || img->w<16 || img->h<16) return;
+    cols=img->w/16;
+    if(cols<=0 || tile/cols >= img->h/16) return;
+    gfx_image_part(SCREEN_TOP,img,(tile%cols)*16,(tile/cols)*16,16,16,x,y);
+}
+
 static uint32_t tile_color(int v, int upper) {
     static const uint32_t pal[] = {
         0x15191D,0x303C42,0x53635C,0x8C8875,0xB2A58B,0x5D6B70,
@@ -79,7 +131,7 @@ static uint32_t tile_color(int v, int upper) {
     if (upper) c = RGB(((c>>16)&255)*3/4,((c>>8)&255)*3/4,(c&255)*3/4);
     return c;
 }
-static void draw_map(const OffMap *m, int camx, int camy) {
+static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy) {
     int x,y;
     gfx_clear(SCREEN_TOP, RGB(8,10,12));
     for (y=0;y<15;y++) for (x=0;x<25;x++) {
@@ -87,12 +139,8 @@ static void draw_map(const OffMap *m, int camx, int camy) {
         if (mx<0 || my<0 || mx>=m->width || my>=m->height) continue;
         size_t k=(size_t)my*m->width+mx;
         int a=m->lower[k];
-        gfx_rect(SCREEN_TOP,x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(a,0));
-        if (m->upper && k<m->cells) {
-            int b=m->upper[k];
-            if (b) gfx_rect(SCREEN_TOP,x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(b,1));
-        }
-        gfx_rect_outline(SCREEN_TOP,x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,1,RGB(0,0,0));
+        draw_chip_tile(chip,a,x*TILE_SIZE,y*TILE_SIZE);
+        if (m->upper && k<m->cells) { int b=m->upper[k]; if(b) draw_chip_tile(chip,b,x*TILE_SIZE,y*TILE_SIZE); }
     }
     gfx_rect(SCREEN_BOTTOM,0,0,320,240,RGB(17,19,23));
     gfx_print(SCREEN_BOTTOM,10,10,FONT_TITLE,COLOR_WHITE,"OFF - Map Runtime");
@@ -103,7 +151,7 @@ static void draw_map(const OffMap *m, int camx, int camy) {
     gfx_print(SCREEN_BOTTOM,10,202,FONT_SMALL,COLOR_GRAY,"FPS %d",app_fps());
 }
 int off_engine_run(const char *game_dir) {
-    char path[640]; OffMap map={0}; int cx=0,cy=0, map_id=1;
+    char path[640], chipname[256], chip_path[900]; OffMap map={0}; GfxImage *chip=0; int cx=0,cy=0, map_id=1;
     for (;;) {
         snprintf(path,sizeof(path),"%s/Map%04d.lmu",game_dir,map_id);
         if (!load_map(path,&map)) {
@@ -114,19 +162,24 @@ int off_engine_run(const char *game_dir) {
             while(app_loop()) { uint32_t k=hid_keys_down(); if(k&KEY_B) return 0; if(k&KEY_A) break; }
             continue;
         }
+        if(chip) { gfx_image_free(chip); chip=0; }
+        if(find_chipset_name(game_dir,map.chipset,chipname,sizeof(chipname))) {
+            snprintf(chip_path,sizeof(chip_path),"%s/ChipSet/%s.png",game_dir,chipname);
+            chip=gfx_image_load(chip_path);
+        }
         cx=0; cy=0;
         while(app_loop()) {
             uint32_t k=hid_keys_down();
-            if(k&KEY_B) { map_free(&map); return 0; }
+            if(k&KEY_B) { if(chip)gfx_image_free(chip); map_free(&map); return 0; }
             if(k&KEY_RIGHT) cx++;
             if(k&KEY_LEFT) cx--;
             if(k&KEY_DOWN) cy++;
             if(k&KEY_UP) cy--;
-            if(k&KEY_A) { map_free(&map); map_id++; break; }
+            if(k&KEY_A) { if(chip)gfx_image_free(chip); chip=0; map_free(&map); map_id++; break; }
             if(cx<0)cx=0; if(cy<0)cy=0;
             if(cx>map.width-25)cx=map.width>25?map.width-25:0;
             if(cy>map.height-15)cy=map.height>15?map.height-15:0;
-            draw_map(&map,cx,cy);
+            draw_map(&map,chip,cx,cy);
         }
     }
 }
