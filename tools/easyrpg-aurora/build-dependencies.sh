@@ -66,8 +66,10 @@ clone_checkout X11Libre/mirror.fdo.pixman b88b92e512a33a222e08352e87ff90a57d33c7
 sed -i \
   -e 's/int width1 = \*width, left_pad1, right_pad1;/int32_t width1 = *width, left_pad1, right_pad1;/' \
   -e 's/int width2 = \*width, left_pad2, right_pad2;/int32_t width2 = *width, left_pad2, right_pad2;/' \
+  -e 's/repeat (pixman_repeat_t repeat, int \*c, int size)/repeat (pixman_repeat_t repeat, pixman_fixed_t *c, int size)/' \
   /tmp/off-pixman/pixman/pixman-inlines.h
 grep -q 'int32_t width1 = \*width' /tmp/off-pixman/pixman/pixman-inlines.h
+grep -q 'pixman_fixed_t \*c, int size' /tmp/off-pixman/pixman/pixman-inlines.h
 cat > /tmp/off-pixman-cross.ini <<CROSS
 [binaries]
 c = 'arm-none-eabi-gcc'
