@@ -139,7 +139,17 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
                         GfxImage **images,GfxImage *background,int selected,int mode,int skill_index) {
     int i,slotw=400/(foe_n?foe_n:1);
     gfx_clear(SCREEN_TOP,RGB(10,11,14));
-    if(background)gfx_image_scaled(SCREEN_TOP,background,0,0,400,240);
+    if(background) {
+        int bw,bh,bx,by;
+        if((long)background->w*240L>(long)background->h*400L) {
+            bh=240; bw=(int)((long)background->w*240L/background->h);
+            bx=(400-bw)/2; by=0;
+        } else {
+            bw=400; bh=(int)((long)background->h*400L/background->w);
+            bx=0; by=(240-bh)/2;
+        }
+        gfx_image_scaled(SCREEN_TOP,background,bx,by,bw,bh);
+    }
     gfx_print(SCREEN_TOP,8,6,FONT_SMALL,COLOR_GRAY,"OFF");
     for(i=0;i<foe_n;i++) {
         const OffBattleEnemy *e=off_battle_enemy(db,foes[i].id);
