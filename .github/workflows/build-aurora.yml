@@ -40,8 +40,8 @@ jobs:
           python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O s
           test -s "$GITHUB_WORKSPACE/OFF.bin"
           python3 - <<'PY'
-          import pathlib, struct
-          image = pathlib.Path("OFF.bin").read_bytes()
+          import os, pathlib, struct
+          image = pathlib.Path(os.environ["GITHUB_WORKSPACE"], "OFF.bin").read_bytes()
           assert len(image) >= 164, "OFF.bin is unexpectedly short"
           header = struct.unpack("<4sIIIIIIII", image[:36])
           assert header[0] == b"AURC", f"wrong app magic: {header[0]!r}"
