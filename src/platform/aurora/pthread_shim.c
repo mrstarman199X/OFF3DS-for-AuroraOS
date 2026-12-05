@@ -42,17 +42,27 @@ int pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 int pthread_cond_signal(pthread_cond_t *cond) { (void)cond; return 0; }
 int pthread_cond_broadcast(pthread_cond_t *cond) { (void)cond; return 0; }
 
+/* Keep once-state out of pthread_once_t itself: Aurora's bundled
+ * newlib headers expose different pthread_once_t layouts across SDK builds.
+ * The port is single-threaded, so pointer identity is sufficient. */
+#define OFF_ONCE_SLOTS 128
+static pthread_once_t *off_once_done[OFF_ONCE_SLOTS];
+
 int pthread_once(pthread_once_t *once, void (*routine)(void)) {
     if (!once || !routine) return EINVAL;
-    /* Newlib defines pthread_once_t as { is_initialized, init_executed };
-     * PTHREAD_ONCE_INIT is an aggregate initializer, not a scalar value.
-     * Mark it executed before calling the routine, as required for re-entry. */
-    if (!once->init_executed) {
-        once->is_initialized = 1;
-        once->init_executed = 1;
-        routine();
+    for (unsigned i = 0; i < OFF_ONCE_SLOTS; ++i) {
+        if (off_once_done[i] == once) return 0;
     }
-    return 0;
+    for (unsigned i = 0; i < OFF_ONCE_SLOTS; ++i) {
+        if (!off_once_done[i]) {
+            off_once_done[i] = once; /* set before call to handle re-entry */
+            routine();
+            return 0;
+        }
+    }
+    /* There are no worker threads; avoid rerunning an initializer if the
+     * small table is exhausted. */
+    return EAGAIN;
 }
 
 int pthread_key_create(pthread_key_t *key, void (*destructor)(void *)) {
