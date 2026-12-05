@@ -167,7 +167,7 @@ int off_aurora_preprocess_progress(unsigned current, unsigned total) {
     gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 8));
     if (prep_banner_image) gfx_image_scaled(SCREEN_BOTTOM, prep_banner_image, 0, 0, 320, 192);
     gfx_rect(SCREEN_BOTTOM, 8, 190, 304, 50, RGB(0, 0, 0));
-    gfx_print(SCREEN_BOTTOM, 14, 192, FONT_BOLD, COLOR_WHITE, "BUILDING IMAGE PATCH");
+    gfx_print(SCREEN_BOTTOM, 14, 192, FONT_BOLD, COLOR_WHITE, "PURIFICATION IN PROGRESS");
     gfx_print(SCREEN_BOTTOM, 14, 207, FONT_SMALL, COLOR_WHITE,
               "%u / %u images", current, total);
     gfx_print(SCREEN_BOTTOM, 250, 207, FONT_SMALL, COLOR_WHITE, "%u%%", percent);
@@ -198,21 +198,68 @@ std::string off_patch_marker(const char *game_dir) {
     return std::string(game_dir) + "/install.txt";
 }
 bool off_patch_is_installed(const char *game_dir) {
+    if (!game_dir || !*game_dir) return false;
     FILE *f = std::fopen(off_patch_marker(game_dir).c_str(), "rb");
     if (!f) return false;
-    std::fclose(f);
-    return true;
+    char marker[64] = {};
+    const size_t bytes = std::fread(marker, 1, sizeof(marker) - 1, f);
+    const bool read_ok = !std::ferror(f);
+    const bool close_ok = std::fclose(f) == 0;
+    return read_ok && close_ok && bytes >= 22 &&
+           std::memcmp(marker, "OFF image patch installed", 25) == 0;
 }
 bool off_patch_write_marker(const char *game_dir) {
-    FILE *f = std::fopen(off_patch_marker(game_dir).c_str(), "wb");
+    if (!game_dir || !*game_dir) return false;
+    const std::string path = off_patch_marker(game_dir);
+    const std::string temporary = path + ".tmp";
+    FILE *f = std::fopen(temporary.c_str(), "wb");
     if (!f) return false;
-    const char text[] = "OFF image patch installed\\n";
-    const bool ok = std::fwrite(text, 1, sizeof(text) - 1, f) == sizeof(text) - 1;
+    const char marker[] = "OFF image patch installed\\n";
+    const bool wrote = std::fwrite(marker, 1, sizeof(marker) - 1, f) == sizeof(marker) - 1;
+    const bool flushed = wrote && std::fflush(f) == 0;
     const bool closed = std::fclose(f) == 0;
-    return ok && closed;
+    if (!wrote || !flushed || !closed || std::rename(temporary.c_str(), path.c_str()) != 0) {
+        std::remove(temporary.c_str());
+        return false;
+    }
+    return off_patch_is_installed(game_dir);
 }
 void off_patch_remove_marker(const char *game_dir) {
-    std::remove(off_patch_marker(game_dir).c_str());
+    if (!game_dir || !*game_dir) return;
+    const std::string path = off_patch_marker(game_dir);
+    std::remove(path.c_str());
+    std::remove((path + ".tmp").c_str());
+}
+
+void off_purification_begin(const char *game_dir) {
+    off_menu_draw_background(game_dir, "PURIFICATION");
+    gfx_print(SCREEN_BOTTOM, 18, 76, FONT_BOLD, COLOR_WHITE,
+              "PURIFICATION IN PROGRESS");
+    gfx_print(SCREEN_BOTTOM, 18, 106, FONT_SMALL, COLOR_GRAY,
+              "Please wait...");
+    app_loop();
+}
+void off_purification_finish(const char *game_dir, bool success) {
+    static int damage_sound = -2;
+    if (success) {
+        if (damage_sound == -2)
+            damage_sound = snd_load((std::string(game_dir) + "/Sound/00 - strike01.wav").c_str());
+        if (damage_sound >= 0) snd_play_volume(damage_sound, 100);
+    }
+    while (app_loop()) {
+        const uint32_t keys = hid_keys_down();
+        off_menu_draw_background(game_dir, "PURIFICATION");
+        if (success) {
+            gfx_print(SCREEN_BOTTOM, 18, 76, FONT_BOLD, COLOR_WHITE,
+                      "ADVERSARIES PURIFIED");
+        } else {
+            gfx_print(SCREEN_BOTTOM, 18, 76, FONT_BOLD, COLOR_WHITE,
+                      "PURIFICATION FAILED");
+        }
+        gfx_print(SCREEN_BOTTOM, 18, 198, FONT_SMALL, COLOR_GRAY,
+                  "PRESS A TO CONTINUE");
+        if (keys & KEY_A) return;
+    }
 }
 
 /* OFF-native patch menu artwork is loaded from the installed game data. */
@@ -658,31 +705,30 @@ extern "C" int off_easyrpg_application_main(void) {
         if (action == 2) {
             if (off_confirm_delete_patch(game_dir)) {
                 unsigned deleted = 0;
+                off_purification_begin(game_dir);
                 const bool ok = off_delete_image_cache(game_dir, &deleted) != 0;
-                off_patch_remove_marker(game_dir);
-                char result[96];
-                if (ok) std::snprintf(result, sizeof(result), "Deleted %u image cache files.", deleted);
-                else std::snprintf(result, sizeof(result), "Some image cache files could not be removed.");
-                off_show_patch_result(game_dir, result);
+                if (ok) off_patch_remove_marker(game_dir);
+                off_purification_finish(game_dir, ok);
             }
             enter_menu = true;
             continue;
         }
         if (action == 1) {
             prep_started_ms = 0;
+            off_purification_begin(game_dir);
             if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
                 prep_banner_end();
-                off_show_patch_result(game_dir, "Image patch build was interrupted.");
+                off_purification_finish(game_dir, false);
                 enter_menu = true;
                 continue;
             }
             prep_banner_end();
             if (!off_patch_write_marker(game_dir)) {
-                off_show_patch_result(game_dir, "Patch built, but install.txt could not be written.");
+                off_purification_finish(game_dir, false);
                 enter_menu = true;
                 continue;
             }
-            off_show_patch_result(game_dir, "Image patch built successfully.");
+            off_purification_finish(game_dir, true);
             enter_menu = true;
             continue;
         }
