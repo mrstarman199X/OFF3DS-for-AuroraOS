@@ -72,7 +72,7 @@ sed -i \
   /tmp/off-pixman/pixman/pixman-inlines.h
 grep -q 'int32_t width1 = \*width' /tmp/off-pixman/pixman/pixman-inlines.h
 grep -q 'repeat (pixman_repeat_t repeat, int \*c, int size)' /tmp/off-pixman/pixman/pixman-inlines.h
-grep -q '(int *)&vx' /tmp/off-pixman/pixman/pixman-inlines.h
+grep -Fq '(int *)&vx' /tmp/off-pixman/pixman/pixman-inlines.h
 cat > /tmp/off-pixman-cross.ini <<CROSS
 [binaries]
 c = 'arm-none-eabi-gcc'
