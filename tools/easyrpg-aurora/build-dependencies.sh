@@ -68,6 +68,9 @@ ar = 'arm-none-eabi-ar'
 strip = 'arm-none-eabi-strip'
 pkgconfig = 'pkg-config'
 
+[built-in options]
+c_args = ['-mcpu=arm946e-s', '-march=armv5te', '-marm', '-mno-unaligned-access', '-Os', '-ffunction-sections', '-fdata-sections']
+
 [properties]
 needs_exe_wrapper = true
 
