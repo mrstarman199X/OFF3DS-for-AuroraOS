@@ -156,6 +156,7 @@ void prep_banner_begin() {
 }
 
 int off_aurora_preprocess_progress(unsigned current, unsigned total) {
+    if (current && current != total && (current & 7u) != 0u) return 1;
     prep_banner_begin();
     const uint32_t now = sys_millis();
     if (now - prep_banner_last_frame >= 140) {
