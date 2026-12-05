@@ -20,7 +20,7 @@
 #include <string_view>
 #include <initializer_list>
 
-extern "C" int off_find_game_directory(char *out, size_t cap);
+extern "C" int off_choose_game_directory(char *out, size_t cap);
 
 namespace {
 bool exit_requested = false;
@@ -330,14 +330,14 @@ bool OffAuroraApplyDedanProfile() {
 
 extern "C" int off_easyrpg_application_main(void) {
     char game_dir[640] = {};
-    if (!off_find_game_directory(game_dir, sizeof(game_dir))) {
+    if (!off_choose_game_directory(game_dir, sizeof(game_dir))) {
         gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
         gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
         gfx_print(SCREEN_TOP, 16, 20, FONT_TITLE, COLOR_WHITE, "OFF");
         gfx_print(SCREEN_BOTTOM, 10, 28, FONT_REGULAR, COLOR_WHITE,
                   "Game data not found");
         gfx_print(SCREEN_BOTTOM, 10, 58, FONT_SMALL, COLOR_GRAY,
-                  "Place RPG_RT.ldb and RPG_RT.lmt");
+                  "Add an OFF translation under the OFF app folder");
         while (app_loop() && !(hid_keys_down() & KEY_START)) {}
         return 1;
     }
