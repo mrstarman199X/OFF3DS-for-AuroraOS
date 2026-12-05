@@ -66,6 +66,8 @@ typedef struct {
 
 typedef struct {
     char test_background[64];
+    char battle_se[64], enemy_attack_se[64], enemy_damaged_se[64];
+    char actor_damaged_se[64], enemy_death_se[64];
     int actor_count, skill_count, item_count, state_count;
     int enemy_count, troop_count;
     OffBattleActor actors[OFF_BATTLE_MAX_ACTORS];
@@ -81,6 +83,7 @@ extern int off_battle_db_valid;
 
 int off_battle_database_load(const char *game_dir, OffBattleDatabase *out);
 int off_battle_run_test(const char *game_dir, int troop_id);
+void off_battle_sound_reset(void);
 
 const OffBattleActor *off_battle_actor(const OffBattleDatabase *db, int id);
 const OffBattleSkill *off_battle_skill(const OffBattleDatabase *db, int id);
