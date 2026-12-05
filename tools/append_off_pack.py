@@ -23,7 +23,7 @@ GAME_DIRS = (
     "Movie", "Music", "Panorama", "Picture", "Sound", "System", "System2",
     "Title",
 )
-GAME_FILES = ("RPG_RT.ldb", "RPG_RT.lmt", "RPG_RT.ini")
+GAME_FILES = ("RPG_RT.ldb", "RPG_RT.lmt", "RPG_RT.ini", "Profont.fon")
 EXCLUDED = {
     "RPG_RT.exe", "OggDec.exe", "uninstall.exe", "uninst.ico",
     "game.ico", "web.ico", "Ogg2Wav.bat", "OFF_Soluce.txt",
