@@ -709,13 +709,16 @@ extern "C" int off_easyrpg_application_main(void) {
                 unsigned deleted = 0;
                 off_purification_begin(game_dir);
                 const bool ok = off_delete_image_cache(game_dir, &deleted) != 0;
-                if (ok) off_patch_remove_marker(game_dir);
+                /* Even a partial delete invalidates the installed marker. */
+                off_patch_remove_marker(game_dir);
                 off_purification_finish(game_dir, ok);
             }
             enter_menu = true;
             continue;
         }
         if (action == 1) {
+            /* A failed rebuild must never leave an old marker claiming success. */
+            off_patch_remove_marker(game_dir);
             prep_started_ms = 0;
             off_purification_begin(game_dir);
             if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
