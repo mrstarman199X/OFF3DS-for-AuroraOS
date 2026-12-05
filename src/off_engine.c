@@ -14,7 +14,7 @@
 typedef struct {
     int width, height, chipset, scroll;
     int16_t *lower, *upper;
-    size_t cells;
+    size_t cells, upper_cells;
 } OffMap;
 
 static int read_var(const unsigned char *p, size_t n, size_t *at, uint32_t *out) {
@@ -58,7 +58,7 @@ static int load_map(const char *path, OffMap *m) {
             if (a) {
                 for (i=0;i<count;i++) a[i]=(int16_t)le16(buf+at+i*2);
                 if (id == 0x47) { free(m->lower); m->lower=a; m->cells=count; }
-                else { free(m->upper); m->upper=a; }
+                else { free(m->upper); m->upper=a; m->upper_cells=count; }
             }
         }
         at = end;
@@ -139,8 +139,15 @@ static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy) 
         if (mx<0 || my<0 || mx>=m->width || my>=m->height) continue;
         size_t k=(size_t)my*m->width+mx;
         int a=m->lower[k];
-        draw_chip_tile(chip,a,x*TILE_SIZE,y*TILE_SIZE);
-        if (m->upper && k<m->cells) { int b=m->upper[k]; if(b) draw_chip_tile(chip,b,x*TILE_SIZE,y*TILE_SIZE); }
+        if(chip) draw_chip_tile(chip,a,x*TILE_SIZE,y*TILE_SIZE);
+        else gfx_rect(SCREEN_TOP,x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(a,0));
+        if (m->upper && k<m->upper_cells) {
+            int b=m->upper[k];
+            if(b) {
+                if(chip) draw_chip_tile(chip,b,x*TILE_SIZE,y*TILE_SIZE);
+                else gfx_rect(SCREEN_TOP,x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(b,1));
+            }
+        }
     }
     gfx_rect(SCREEN_BOTTOM,0,0,320,240,RGB(17,19,23));
     gfx_print(SCREEN_BOTTOM,10,10,FONT_TITLE,COLOR_WHITE,"OFF - Map Runtime");
