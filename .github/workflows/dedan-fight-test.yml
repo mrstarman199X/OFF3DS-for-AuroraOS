@@ -104,6 +104,7 @@ jobs:
           OFF AuroraOS runner — Dedan encounter test build
           This runner uses EasyRPG Player's original RPG Maker 2003 interpreter and battle engine.
           All OFF data and language folders are preserved by the OFF-specific converter.
+          The app indexes raw OFF folders itself on first launch. Hold SELECT while launching to refresh after adding translations.
           Install the contents of SD/ to the root of the 3DS SD card.
           App: Aurora/Apps/C/OFF.bin
           Game data: Aurora/Apps/C/OFF/
