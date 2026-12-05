@@ -90,15 +90,13 @@ jobs:
           directly inside it, including RPG_RT.ldb, RPG_RT.lmt, maps and assets.
           A future separate full-game build may embed the game data losslessly.
           INFO
-          (
-            cd package
-            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-DIY.zip" SD BUILD_INFO.txt
-          )
+          test -s "$app_root/OFF.bin"
+          test -s package/BUILD_INFO.txt
 
-      - name: Upload DIY application
+      - name: Upload install-ready SD package
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-DIY
-          path: OFF-AuroraOS-DIY.zip
+          name: OFF-AuroraOS-DIY-Install
+          path: package/
           if-no-files-found: error
           retention-days: 14
