@@ -38,7 +38,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
+          git clone --depth 1 --recursive https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
           python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header.s
           test -s AuroraOS/sdk/include/aurora_app.h
           test -s tools/easyrpg-aurora/app_header.s

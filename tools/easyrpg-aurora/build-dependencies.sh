@@ -18,7 +18,7 @@ clone_checkout madler/zlib a28e8d5acad59823917e4e556a87584a803ac15e /tmp/off-zli
 cmake -S /tmp/off-zlib -B /tmp/off-zlib-build \
   -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/tools/easyrpg-aurora/arm-toolchain.cmake" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
-  -DBUILD_SHARED_LIBS=OFF -DZLIB_BUILD_EXAMPLES=OFF
+  -DBUILD_SHARED_LIBS=OFF -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_STATIC=ON -DZLIB_BUILD_TESTING=OFF
 cmake --build /tmp/off-zlib-build --parallel "$JOBS"
 cmake --install /tmp/off-zlib-build
 

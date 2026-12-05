@@ -61,7 +61,7 @@ endforeach()
 foreach(source IN LISTS AURORA_OS)
   list(APPEND APP_SOURCES "${AURORA_ROOT}/src/${source}")
 endforeach()
-file(GLOB_RECURSE BEARSSL_SOURCES CONFIGURE_DEPENDS
+file(GLOB BEARSSL_SOURCES CONFIGURE_DEPENDS
   "${AURORA_ROOT}/lib/bearssl/src/*/*.c")
 list(APPEND APP_SOURCES ${BEARSSL_SOURCES}
   "${CMAKE_CURRENT_LIST_DIR}/app_header.s")
