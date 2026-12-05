@@ -34,7 +34,6 @@ jobs:
           set -euo pipefail
           test -s RPG_RT.ldb
           test -s RPG_RT.lmt
-          test -s dedan-test/profile.json
 
       - name: Prepare AuroraOS SDK
         shell: bash
@@ -74,16 +73,16 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/tools/easyrpg-aurora/arm-toolchain.cmake" \
             -DCMAKE_PREFIX_PATH="$OFF_AURORA_PREFIX" \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-dedan --parallel "$(nproc)"
-          test -s build-dedan/OFF.bin
+          cmake --build build-off --parallel "$(nproc)"
+          test -s build-off/OFF.bin
           app_root="package/SD/Aurora/Apps/C"
           off_data="$app_root/OFF"
           mkdir -p "$app_root"
-          cp build-dedan/OFF.bin "$app_root/OFF.bin"
+          cp build-off/OFF.bin "$app_root/OFF.bin"
           python3 - <<'PY'
           import struct
           from pathlib import Path
-          app = Path("build-dedan/OFF.bin").read_bytes()
+          app = Path("build-off/OFF.bin").read_bytes()
           assert app[:4] == b"AURC", "missing AuroraOS C app header"
           end = 36 + struct.unpack_from("<I", app, 8)[0]
           assert app[end:end + 4] == b"AIC1", "missing OFF frog-mask Home Menu icon"
@@ -93,15 +92,14 @@ jobs:
           python3 tools/convert_off.py --source "$GITHUB_WORKSPACE" --destination "$off_data"
           test -s "$off_data/RPG_RT.ldb"
           test -s "$off_data/RPG_RT.lmt"
-          test -s "$off_data/OFF_TRANSLATIONS.idx"
           cat > package/BUILD_INFO.txt <<'INFO'
           OFF for AuroraOS — full game build
           This runner uses EasyRPG Player's original RPG Maker 2003 interpreter and battle engine.
-          All OFF data and language folders are preserved by the OFF-specific converter.
-          The app indexes raw OFF folders itself on first launch. Hold SELECT while launching to refresh after adding translations.
+          Original OFF maps, graphics, event data, and audio are copied into the app data root.
+          The application starts the normal OFF title/intro flow; no test battle or forced party is used.
           Install the contents of SD/ to the root of the 3DS SD card.
           App: Aurora/Apps/C/OFF.bin
-          Game data: Aurora/Apps/C/OFF/
+          Game data: Aurora/Apps/C/OFF/ (all files and asset folders directly inside)
           INFO
           (
             cd package
@@ -112,6 +110,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: OFF-AuroraOS-Full-Game
-          path: OFF-AuroraOS-Dedan-Fight-Test.zip
+          path: OFF-AuroraOS-Full-Game.zip
           if-no-files-found: error
           retention-days: 14
