@@ -360,16 +360,23 @@ bool OffAuroraApplyDedanProfile() {
                                                    static_cast<int>(i));
         if (!actor) continue;
         const auto name = canonical_name(actor->name);
-        if (name == "thebatter" || name == "batter") batter_id = static_cast<int>(i);
-        if (name == "addonalpha") alpha_id = static_cast<int>(i);
+        /* OFF's supplied French database names these actors "Le batteur"
+           and "Alpha"; other translations commonly keep the English labels. */
+        if (name == "thebatter" || name == "batter" || name == "lebatteur")
+            batter_id = static_cast<int>(i);
+        if (name == "addonalpha" || name == "alpha")
+            alpha_id = static_cast<int>(i);
     }
     for (size_t i = 1; i < lcf::Data::items.size(); ++i) {
         auto *item = lcf::ReaderUtil::GetElement(lcf::Data::items,
                                                   static_cast<int>(i));
         if (!item) continue;
         const auto name = canonical_name(item->name);
-        if (name == "luckticket") luck_ticket_id = static_cast<int>(i);
-        if (name == "silverflesh") silver_flesh_id = static_cast<int>(i);
+        /* French OFF: Billet de chance / Chair argent / Joker. */
+        if (name == "luckticket" || name == "billetdechance")
+            luck_ticket_id = static_cast<int>(i);
+        if (name == "silverflesh" || name == "chairargent")
+            silver_flesh_id = static_cast<int>(i);
         if (name == "joker") joker_id = static_cast<int>(i);
     }
     if (!batter_id || !alpha_id || !luck_ticket_id ||
