@@ -145,13 +145,129 @@ static int parse_troop_records(const unsigned char *b, size_t at, size_t end,
     return 1;
 }
 
+
+static int parse_actor_records(const unsigned char *b, size_t at, size_t end,
+                               OffBattleDatabase *db) {
+    uint32_t count, i;
+    if (!read_var(b,end,&at,&count) || count > OFF_BATTLE_MAX_ACTORS) return 0;
+    for (i=0;i<count;i++) {
+        uint32_t record,fid; size_t value,len; int rc; OffBattleActor *a;
+        if (!read_var(b,end,&at,&record)) return 0;
+        if (!record) continue;
+        a=&db->actors[db->actor_count++]; memset(a,0,sizeof(*a)); a->id=(int)record;
+        while (at<end) {
+            rc=field_next(b,end,&at,&fid,&value,&len);
+            if (rc==2) break; if (rc!=1) return 0;
+            switch(fid) {
+                case 0x01: field_string(b,value,len,a->name,sizeof(a->name)); break;
+                case 0x03: field_string(b,value,len,a->character,sizeof(a->character)); break;
+                case 0x07: field_int(b,value,len,&a->initial_level); break;
+                case 0x08: field_int(b,value,len,&a->final_level); break;
+                default: break;
+            }
+        }
+    }
+    return 1;
+}
+
+static int parse_skill_records(const unsigned char *b, size_t at, size_t end,
+                               OffBattleDatabase *db) {
+    uint32_t count,i;
+    if (!read_var(b,end,&at,&count) || count>OFF_BATTLE_MAX_SKILLS) return 0;
+    for(i=0;i<count;i++) {
+        uint32_t record,fid; size_t value,len; int rc; OffBattleSkill *s;
+        if(!read_var(b,end,&at,&record)) return 0;
+        if(!record) continue;
+        s=&db->skills[db->skill_count++]; memset(s,0,sizeof(*s)); s->id=(int)record;
+        while(at<end) {
+            rc=field_next(b,end,&at,&fid,&value,&len);
+            if(rc==2) break; if(rc!=1) return 0;
+            switch(fid) {
+                case 0x01: field_string(b,value,len,s->name,sizeof(s->name)); break;
+                case 0x02: field_string(b,value,len,s->description,sizeof(s->description)); break;
+                case 0x08: field_int(b,value,len,&s->type); break;
+                case 0x0b: field_int(b,value,len,&s->sp_cost); break;
+                case 0x0c: field_int(b,value,len,&s->scope); break;
+                case 0x0e: field_int(b,value,len,&s->animation_id); break;
+                case 0x18: field_int(b,value,len,&s->power); break;
+                case 0x19: field_int(b,value,len,&s->hit); break;
+                case 0x1f: field_int(b,value,len,&s->affect_hp); break;
+                case 0x20: field_int(b,value,len,&s->affect_sp); break;
+                case 0x21: field_int(b,value,len,&s->affect_attack); break;
+                case 0x22: field_int(b,value,len,&s->affect_defense); break;
+                case 0x23: field_int(b,value,len,&s->affect_spirit); break;
+                case 0x24: field_int(b,value,len,&s->affect_agility); break;
+                default: break;
+            }
+        }
+    }
+    return 1;
+}
+
+static int parse_item_records(const unsigned char *b, size_t at, size_t end,
+                              OffBattleDatabase *db) {
+    uint32_t count,i;
+    if(!read_var(b,end,&at,&count) || count>OFF_BATTLE_MAX_ITEMS) return 0;
+    for(i=0;i<count;i++) {
+        uint32_t record,fid; size_t value,len; int rc; OffBattleItem *it;
+        if(!read_var(b,end,&at,&record)) return 0;
+        if(!record) continue;
+        it=&db->items[db->item_count++]; memset(it,0,sizeof(*it)); it->id=(int)record;
+        while(at<end) {
+            rc=field_next(b,end,&at,&fid,&value,&len);
+            if(rc==2) break; if(rc!=1) return 0;
+            switch(fid) {
+                case 0x01: field_string(b,value,len,it->name,sizeof(it->name)); break;
+                case 0x02: field_string(b,value,len,it->description,sizeof(it->description)); break;
+                case 0x03: field_int(b,value,len,&it->type); break;
+                case 0x05: field_int(b,value,len,&it->price); break;
+                case 0x06: field_int(b,value,len,&it->uses); break;
+                case 0x20: field_int(b,value,len,&it->recover_hp_rate); break;
+                case 0x21: field_int(b,value,len,&it->recover_hp); break;
+                case 0x22: field_int(b,value,len,&it->recover_sp_rate); break;
+                case 0x23: field_int(b,value,len,&it->recover_sp); break;
+                case 0x26: field_int(b,value,len,&it->ko_only); break;
+                case 0x35: field_int(b,value,len,&it->skill_id); break;
+                case 0x43: field_int(b,value,len,&it->state_chance); break;
+                default: break;
+            }
+        }
+    }
+    return 1;
+}
+
+static int parse_state_records(const unsigned char *b, size_t at, size_t end,
+                               OffBattleDatabase *db) {
+    uint32_t count,i;
+    if(!read_var(b,end,&at,&count) || count>OFF_BATTLE_MAX_STATES) return 0;
+    for(i=0;i<count;i++) {
+        uint32_t record,fid; size_t value,len; int rc; OffBattleState *s;
+        if(!read_var(b,end,&at,&record)) return 0;
+        if(!record) continue;
+        s=&db->states[db->state_count++]; memset(s,0,sizeof(*s)); s->id=(int)record;
+        while(at<end) {
+            rc=field_next(b,end,&at,&fid,&value,&len);
+            if(rc==2) break; if(rc!=1) return 0;
+            switch(fid) {
+                case 0x01: field_string(b,value,len,s->name,sizeof(s->name)); break;
+                case 0x04: field_int(b,value,len,&s->priority); break;
+                case 0x05: field_int(b,value,len,&s->restriction); break;
+                case 0x15: field_int(b,value,len,&s->hold_turn); break;
+                case 0x16: field_int(b,value,len,&s->auto_release_prob); break;
+                default: break;
+            }
+        }
+    }
+    return 1;
+}
+
 int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
     char path[768];
     FILE *f;
     long size;
     unsigned char *b;
     size_t at = 12;
-    int got_enemies = 0, got_troops = 0;
+    int got_actors=0, got_skills=0, got_items=0, got_states=0;\n    int got_enemies = 0, got_troops = 0;
     if (!game_dir || !out) return 0;
     memset(out, 0, sizeof(*out));
     if (snprintf(path,sizeof(path),"%s/RPG_RT.ldb",game_dir) >= (int)sizeof(path))
@@ -177,7 +293,7 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
         int rc = field_next(b,(size_t)size,&at,&id,&value,&len);
         if (rc == 2) break;
         if (rc != 1) { free(b); return 0; }
-        if (id == 0x0e) {
+        if (id == 0x0b) {\n            if (!parse_actor_records(b,value,value+len,out)) { free(b); return 0; }\n            got_actors=1;\n        } else if (id == 0x0c) {\n            if (!parse_skill_records(b,value,value+len,out)) { free(b); return 0; }\n            got_skills=1;\n        } else if (id == 0x0d) {\n            if (!parse_item_records(b,value,value+len,out)) { free(b); return 0; }\n            got_items=1;\n        } else if (id == 0x12) {\n            if (!parse_state_records(b,value,value+len,out)) { free(b); return 0; }\n            got_states=1;\n        } else if (id == 0x0e) {
             if (!parse_enemy_records(b,value,value+len,out)) {
                 free(b); return 0;
             }
@@ -190,7 +306,7 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
         }
     }
     free(b);
-    return got_enemies && got_troops && out->enemy_count > 0 && out->troop_count > 0;
+    return got_actors && got_skills && got_items && got_states && got_enemies && got_troops\n        && out->actor_count>0 && out->skill_count>0 && out->item_count>0\n        && out->state_count>0 && out->enemy_count>0 && out->troop_count>0;
 }
 
 const OffBattleEnemy *off_battle_enemy(const OffBattleDatabase *db, int id) {
