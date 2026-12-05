@@ -153,6 +153,27 @@ void prep_banner_begin() {
         prep_banner_image->pixels[i] = 0xFF000000u | (r << 16) | (g << 8) | bl;
     }
 }
+void prep_draw_window_to_bottom(Window_Base &window, Bitmap &canvas) {
+    canvas.Clear();
+    window.Update();
+    window.Draw(canvas);
+    const auto *pixels = static_cast<const uint32_t *>(canvas.pixels());
+    const size_t source_pitch = static_cast<size_t>(canvas.pitch()) / sizeof(uint32_t);
+    uint8_t *fb = gfx_framebuffer(SCREEN_BOTTOM);
+    if (!pixels || !fb) return;
+    for (int x = 0; x < 320; ++x) {
+        for (int y = 0; y < 240; ++y) {
+            const uint32_t pixel = pixels[static_cast<size_t>(y) * source_pitch + x];
+            const size_t at = (static_cast<size_t>(x) * 240u +
+                               static_cast<size_t>(239 - y)) * 3u;
+            fb[at] = static_cast<uint8_t>(pixel);
+            fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+            fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+        }
+    }
+    gfx_mark(SCREEN_BOTTOM);
+}
+
 int off_aurora_preprocess_progress(unsigned current, unsigned total) {
     prep_banner_begin();
     const unsigned long long now = sys_millis();
@@ -162,27 +183,60 @@ int off_aurora_preprocess_progress(unsigned current, unsigned total) {
     unsigned long long remaining = 0;
     if (current > 0 && total > current)
         remaining = (elapsed * (total - current)) / current;
+
+    /* Keep the full OFF banner unobstructed on the top screen. The lower
+       screen uses an authentic RPG Maker textbox, not a stretched duplicate
+       of the banner or a generic opaque panel. */
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
     if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
-    gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 8));
-    if (prep_banner_image) gfx_image_scaled(SCREEN_BOTTOM, prep_banner_image, 0, 0, 320, 192);
-    gfx_rect(SCREEN_BOTTOM, 8, 190, 304, 50, RGB(0, 0, 0));
-    gfx_print(SCREEN_BOTTOM, 14, 192, FONT_BOLD, COLOR_WHITE, "PURIFICATION IN PROGRESS");
-    gfx_print(SCREEN_BOTTOM, 14, 207, FONT_SMALL, COLOR_WHITE,
-              "%u / %u images", current, total);
-    gfx_print(SCREEN_BOTTOM, 250, 207, FONT_SMALL, COLOR_WHITE, "%u%%", percent);
-    gfx_rect(SCREEN_BOTTOM, 14, 220, 292, 7, RGB(64, 64, 64));
-    const int width = static_cast<int>((292u * percent) / 100u);
-    if (width > 0) gfx_rect(SCREEN_BOTTOM, 14, 220, width, 7, RGB(230, 230, 230));
+    gfx_clear(SCREEN_BOTTOM, RGB(0, 0, 0));
+
+    static BitmapRef progress_canvas = Bitmap::Create(320, 240, false);
+    static Window_Base progress_window(4, 144, 312, 92);
+    static bool configured = false;
+    if (!configured) {
+        progress_window.SetVisible(false);
+        configured = true;
+    }
+    progress_window.SetWindowskin(Cache::System());
+    progress_window.SetStretch(true);
+    progress_window.SetBackOpacity(192);
+    progress_window.SetFrameOpacity(255);
+    progress_window.SetContentsOpacity(255);
+    progress_window.SetOpacity(255);
+    progress_window.SetFont(Font::DefaultBitmapFont());
+    progress_window.GetContents()->Clear();
+
+    progress_window.GetContents()->TextDraw(
+        12, 7, Font::ColorDefault, "PURIFICATION IN PROGRESS");
+    progress_window.GetContents()->TextDraw(
+        12, 28, Font::ColorDefault,
+        std::to_string(current) + " / " + std::to_string(total) + " images");
+    progress_window.GetContents()->TextDraw(
+        230, 28, Font::ColorDefault, std::to_string(percent) + "%");
+
+    std::string remaining_text;
     if (current == 0) {
-        gfx_print(SCREEN_BOTTOM, 14, 233, FONT_SMALL, COLOR_GRAY, "Estimating time...");
+        remaining_text = "Estimating time...";
     } else if (current >= total) {
-        gfx_print(SCREEN_BOTTOM, 14, 233, FONT_SMALL, COLOR_WHITE, "Finishing...");
+        remaining_text = "Finishing...";
     } else {
         const unsigned long long seconds = (remaining + 999u) / 1000u;
-        gfx_print(SCREEN_BOTTOM, 14, 233, FONT_SMALL, COLOR_GRAY,
-                  "About %llu:%02llu remaining", seconds / 60u, seconds % 60u);
+        char estimate[48];
+        std::snprintf(estimate, sizeof(estimate), "About %llu:%02llu remaining",
+                      seconds / 60u, seconds % 60u);
+        remaining_text = estimate;
     }
+    progress_window.GetContents()->TextDraw(
+        12, 54, Font::ColorDefault, remaining_text);
+
+    prep_draw_window_to_bottom(progress_window, *progress_canvas);
+    /* A narrow progress indicator sits inside the textbox's lower content
+       area; it never masks the banner or character artwork. */
+    gfx_rect(SCREEN_BOTTOM, 24, 216, 272, 4, RGB(64, 64, 64));
+    const int bar_width = static_cast<int>((272u * percent) / 100u);
+    if (bar_width > 0)
+        gfx_rect(SCREEN_BOTTOM, 24, 216, bar_width, 4, RGB(190, 32, 32));
     return app_loop() ? 1 : 0;
 }
 
@@ -234,15 +288,41 @@ void off_patch_remove_marker(const char *game_dir) {
 void off_menu_draw_background(const char *game_dir, const char *section);
 
 bool off_purification_begin(const char *game_dir) {
-    off_menu_draw_background(game_dir, "PURIFICATION");
-    gfx_print(SCREEN_BOTTOM, 18, 76, FONT_BOLD, COLOR_WHITE,
-              "PURIFICATION IN PROGRESS");
-    gfx_print(SCREEN_BOTTOM, 18, 106, FONT_SMALL, COLOR_GRAY,
-              "Please wait...");
+    static BitmapRef begin_canvas = Bitmap::Create(320, 240, false);
+    static Window_Base begin_window(4, 70, 312, 92);
+    begin_window.SetVisible(false);
+    begin_window.SetWindowskin(Cache::System());
+    begin_window.SetStretch(true);
+    begin_window.SetBackOpacity(192);
+    begin_window.SetFrameOpacity(255);
+    begin_window.SetContentsOpacity(255);
+    begin_window.SetOpacity(255);
+    begin_window.SetFont(Font::DefaultBitmapFont());
+    begin_window.GetContents()->Clear();
+    begin_window.GetContents()->TextDraw(12, 7, Font::ColorDefault,
+                                         "PURIFICATION IN PROGRESS");
+    begin_window.GetContents()->TextDraw(12, 34, Font::ColorDefault,
+                                         "Please wait...");
+    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+    off_menu_load_assets(game_dir);
+    if (off_menu_title)
+        gfx_image_scaled(SCREEN_TOP, off_menu_title, 0, 0, 400, 240);
+    gfx_clear(SCREEN_BOTTOM, RGB(0, 0, 0));
+    prep_draw_window_to_bottom(begin_window, *begin_canvas);
     /* Respect HOME/exit before beginning destructive SD-card work. */
-    return app_loop() != 0;
+    if (!app_loop()) return false;
+
+    /* AuroraOS loops the loaded music handle on its dedicated music voice.
+       Missing audio is non-fatal: patching must still work silently. */
+    static int peppersteak = -2;
+    if (peppersteak == -2)
+        peppersteak = snd_load((std::string(game_dir) +
+                                "/peppersteak_banner_15s.wav").c_str());
+    if (peppersteak >= 0) snd_music_volume(peppersteak, 68);
+    return true;
 }
 void off_purification_finish(const char *game_dir, bool success) {
+    snd_stop_music();
     static int damage_sound = -2;
     if (success) {
         if (damage_sound == -2)
