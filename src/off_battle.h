@@ -65,6 +65,7 @@ typedef struct {
 } OffBattleTroop;
 
 typedef struct {
+    char test_background[64];
     int actor_count, skill_count, item_count, state_count;
     int enemy_count, troop_count;
     OffBattleActor actors[OFF_BATTLE_MAX_ACTORS];
