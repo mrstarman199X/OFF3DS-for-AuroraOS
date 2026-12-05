@@ -36,7 +36,8 @@ jobs:
           cd AuroraOS
           python3 ../tools/enable_aurora_cpp.py
 
-      - name: Compile runner and assemble SD package\n        shell: bash
+      - name: Compile runner and assemble SD package
+        shell: bash
         run: |
           set -euo pipefail
           export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
