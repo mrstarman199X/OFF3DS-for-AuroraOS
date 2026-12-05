@@ -443,9 +443,39 @@ extern "C" int off_easyrpg_application_main(void) {
     if (audio_output.set_state) audio_output.set_state(true);
     off_aurora_audio_enable(1);
 
+    /* Adapt rendering load to the Old 3DS without slowing game logic.
+       EasyRPG still updates every frame; only expensive screen draws are
+       skipped when a sustained over-budget frame time is detected. */
+    int draw_percentage = 100;
+    unsigned slow_frames = 0;
+    unsigned fast_frames = 0;
     while (app_loop() && !exit_requested) {
         if (frame_time_callback) frame_time_callback(16667);
+        const uint32_t frame_start = sys_millis();
         retro_run();
+        const uint32_t elapsed_ms = sys_millis() - frame_start;
+
+        if (elapsed_ms > 21) {
+            ++slow_frames;
+            fast_frames = 0;
+        } else if (elapsed_ms < 17) {
+            ++fast_frames;
+            slow_frames = 0;
+        } else {
+            slow_frames = 0;
+            fast_frames = 0;
+        }
+
+        if (slow_frames >= 8 && draw_percentage > 50) {
+            draw_percentage = std::max(50, draw_percentage - 10);
+            Player::SetFrameSkip(draw_percentage);
+            slow_frames = 0;
+        } else if (fast_frames >= 120 && draw_percentage < 100) {
+            draw_percentage = std::min(100, draw_percentage + 5);
+            Player::SetFrameSkip(draw_percentage);
+            fast_frames = 0;
+        }
+
         if (audio_output.callback) audio_output.callback();
     }
 
