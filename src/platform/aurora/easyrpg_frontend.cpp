@@ -404,11 +404,13 @@ BitmapRef off_load_patch_skin(const char *game_dir) {
     if (!game_dir || !*game_dir) return {};
     if (cached_skin && cached_directory == game_dir) return cached_skin;
 
+    /* RPG_RT.ldb names system4 as OFF's active windowskin. Boxxsystem is
+       only a fallback for alternate game-data layouts. */
     GfxImage *image = off_load_menu_png(std::string(game_dir) +
-                                        "/System/Boxxsystem.png");
+                                        "/System/system4.png");
     if (!image)
         image = off_load_menu_png(std::string(game_dir) +
-                                  "/System/system4.png");
+                                  "/System/Boxxsystem.png");
     if (!image) return {};
 
     BitmapRef skin = Bitmap::Create(image->w, image->h, true);
