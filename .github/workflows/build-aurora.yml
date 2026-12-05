@@ -39,6 +39,17 @@ jobs:
           cd AuroraOS
           python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O s
           test -s "$GITHUB_WORKSPACE/OFF.bin"
+          python3 - <<'PY'
+          import pathlib, struct
+          image = pathlib.Path("OFF.bin").read_bytes()
+          assert len(image) >= 164, "OFF.bin is unexpectedly short"
+          header = struct.unpack("<4sIIIIIIII", image[:36])
+          assert header[0] == b"AURC", f"wrong app magic: {header[0]!r}"
+          assert header[1] == 36, f"unexpected header size: {header[1]}"
+          assert header[2] == len(image) - 36, "payload size does not match file"
+          assert image[40:48] == b"AURICON1", "Aurora icon header missing"
+          print(f"Verified AURC app: {len(image):,} bytes total; {header[2]:,} byte payload")
+          PY
 
           cd "$GITHUB_WORKSPACE"
           app_root="package/SD/Aurora/Apps/C"
