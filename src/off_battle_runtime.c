@@ -55,7 +55,7 @@ static int skill_damage(const BattleUnit *src,const BattleUnit *dst,
     int damage=skill->power;
     damage+=skill->physical_rate*src->atk/20;
     damage+=skill->magical_rate*src->spi/40;
-    if(skill->scope==1 || skill->scope==2 || skill->scope==3) {
+    if(skill->scope==0 || skill->scope==1) {
         damage-=skill->physical_rate*dst->def/40;
         damage-=skill->magical_rate*dst->spi/80;
     }
