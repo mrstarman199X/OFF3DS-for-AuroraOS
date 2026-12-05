@@ -12,6 +12,19 @@ typedef struct {
     int state_turns[32];
 } BattleUnit;
 
+static int sound_handles[5]={-2,-2,-2,-2,-2};
+void off_battle_sound_reset(void) {
+    int i; for(i=0;i<5;i++)sound_handles[i]=-2;
+}
+static void play_battle_sound(const char *game_dir,const char *name,int slot) {
+    char path[800];
+    if(slot<0 || slot>=5 || !name || !name[0] || !app_from_home() || !snd_available())return;
+    if(sound_handles[slot]==-2) {
+        if(snprintf(path,sizeof(path),"%s/Sound/%s.wav",game_dir,name)>=(int)sizeof(path))return;
+        sound_handles[slot]=snd_load(path);
+    }
+    if(sound_handles[slot]>=0)snd_play_volume(sound_handles[slot],100);
+}
 static int clampi(int v,int lo,int hi) { return v<lo?lo:(v>hi?hi:v); }
 static int random_between(int lo,int hi) {
     if(hi<=lo) return lo;
@@ -222,6 +235,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
     troop=off_battle_troop(&off_battle_db,troop_id);
     if(!troop)return 0;
     init_actor(&party[0],actor);
+    play_battle_sound(game_dir,off_battle_db.battle_se,0);
     if(off_battle_db.test_background[0]) {
         snprintf(path,sizeof(path),"%s/Backdrop/%s.png",game_dir,off_battle_db.test_background);
         background=gfx_image_load(path);
@@ -264,12 +278,18 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                                 for(selected=0;selected<foe_n;selected++)
                                     if(foes[selected].alive) {
                                         apply_skill(&off_battle_db,&party[0],&foes[selected],s,0,pay);
+                                        if(s->affect_hp)play_battle_sound(game_dir,off_battle_db.enemy_damaged_se,2);
+                                        if(!foes[selected].alive)play_battle_sound(game_dir,off_battle_db.enemy_death_se,4);
                                         pay=0;
                                     }
                             }
                         } else {
                             selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
-                            if(selected<foe_n)apply_skill(&off_battle_db,&party[0],&foes[selected],s,0,1);
+                            if(selected<foe_n) {
+                                apply_skill(&off_battle_db,&party[0],&foes[selected],s,0,1);
+                                if(s->affect_hp)play_battle_sound(game_dir,off_battle_db.enemy_damaged_se,2);
+                                if(!foes[selected].alive)play_battle_sound(game_dir,off_battle_db.enemy_death_se,4);
+                            }
                         }
                     } else {
                         apply_skill(&off_battle_db,&party[0],&party[0],s,1,1);
@@ -287,7 +307,11 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                         random_between(1,100)<=actor->critical_hit_chance;
                     int dmg=basic_damage(&party[0],&foes[selected],crit);
                     foes[selected].hp=clampi(foes[selected].hp-dmg,0,foes[selected].max_hp);
-                    if(!foes[selected].hp) { foes[selected].alive=0; foes[selected].states|=1u; }
+                    play_battle_sound(game_dir,off_battle_db.enemy_damaged_se,2);
+                    if(!foes[selected].hp) {
+                        foes[selected].alive=0; foes[selected].states|=1u;
+                        play_battle_sound(game_dir,off_battle_db.enemy_death_se,4);
+                    }
                     party[0].gauge=0;tick_unit_states(&off_battle_db,&party[0]);mode=0;selected=0;
                 }
             }
@@ -321,9 +345,13 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                 }
             }
             if(!used_skill && (!e || random_between(1,100) <= (e->miss?70:90))) {
+                play_battle_sound(game_dir,off_battle_db.enemy_attack_se,1);
                 dmg=basic_damage(&foes[i],&party[0],crit);
                 party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
+                play_battle_sound(game_dir,off_battle_db.actor_damaged_se,3);
                 if(!party[0].hp) { party[0].alive=0; party[0].states|=1u; }
+            } else if(used_skill) {
+                play_battle_sound(game_dir,off_battle_db.actor_damaged_se,3);
             }
             foes[i].gauge=0;
             tick_unit_states(&off_battle_db,&foes[i]);
