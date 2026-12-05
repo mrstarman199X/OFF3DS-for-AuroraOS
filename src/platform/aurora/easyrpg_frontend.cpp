@@ -33,10 +33,6 @@ uint32_t current_keys = 0;
 retro_frame_time_callback_t frame_time_callback = nullptr;
 const char *system_path = nullptr;
 const char *save_path = nullptr;
-bool dedan_battle_ready = false;
-bool dedan_battle_failed = false;
-bool dedan_profile_ready = false;
-bool dedan_profile_failed = false;
 retro_audio_callback audio_output = {};
 
 uint32_t key_mask(unsigned id) {
@@ -306,115 +302,7 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
     draw_bottom_message_window(data, width, height, pitch);
 }
 
-std::string canonical_name(std::string_view name) {
-    std::string out;
-    out.reserve(name.size());
-    for (unsigned char c : name) {
-        if (std::isalnum(c)) out.push_back(static_cast<char>(std::tolower(c)));
-    }
-    return out;
-}
-
-int find_dedan_troop() {
-    for (size_t i = 1; i < lcf::Data::troops.size(); ++i) {
-        auto *troop = lcf::ReaderUtil::GetElement(lcf::Data::troops,
-                                                  static_cast<int>(i));
-        if (!troop) continue;
-        if (canonical_name(troop->name) == "dedan") return static_cast<int>(i);
-        for (const auto &member : troop->members) {
-            auto *enemy = lcf::ReaderUtil::GetElement(lcf::Data::enemies,
-                                                       member.enemy_id);
-            if (enemy && canonical_name(enemy->name) == "dedan")
-                return static_cast<int>(i);
-        }
-    }
-    return 0;
-}
-
-
 } // namespace
-
-/* Called by the libretro bootstrap before Player::Run() creates the logo scene.
-   This makes the logo scene skip its delay and sends the title scene directly
-   into the RPG Maker 2003 battle-test path. */
-void OffAuroraInitBattleMode() {
-    Game_Battle::battle_test.enabled = true;
-    /* Old 3DS target: preserve the 60 Hz simulation/audio updates while
-       rendering/transferring 30 frames per second to reduce CPU load. */
-    Player::SetFrameSkip(50);
-}
-
-/* Called by Player::CreateGameObjects after the real OFF LDB has loaded. */
-bool OffAuroraPrepareDedanBattle() {
-    const int troop_id = find_dedan_troop();
-    if (!troop_id) {
-        dedan_battle_failed = true;
-        Game_Battle::battle_test.enabled = false;
-        return false;
-    }
-    Game_Battle::battle_test.troop_id = troop_id;
-    dedan_battle_ready = true;
-    return true;
-}
-
-/* Called by Player::SetupBattleTest after EasyRPG builds its test party.
-   Actor and item IDs are resolved from the original LDB. */
-bool OffAuroraApplyDedanProfile() {
-    if (!Main_Data::game_party || !Main_Data::game_actors) {
-        dedan_profile_failed = true;
-        return false;
-    }
-
-    int batter_id = 0, alpha_id = 0;
-    int luck_ticket_id = 0, silver_flesh_id = 0, joker_id = 0;
-
-    for (size_t i = 1; i < lcf::Data::actors.size(); ++i) {
-        auto *actor = lcf::ReaderUtil::GetElement(lcf::Data::actors,
-                                                   static_cast<int>(i));
-        if (!actor) continue;
-        const auto name = canonical_name(actor->name);
-        /* OFF's supplied French database names these actors "Le batteur"
-           and "Alpha"; other translations commonly keep the English labels. */
-        if (name == "thebatter" || name == "batter" || name == "lebatteur")
-            batter_id = static_cast<int>(i);
-        if (name == "addonalpha" || name == "alpha")
-            alpha_id = static_cast<int>(i);
-    }
-    for (size_t i = 1; i < lcf::Data::items.size(); ++i) {
-        auto *item = lcf::ReaderUtil::GetElement(lcf::Data::items,
-                                                  static_cast<int>(i));
-        if (!item) continue;
-        const auto name = canonical_name(item->name);
-        /* French OFF: Billet de chance / Chair argent / Joker. */
-        if (name == "luckticket" || name == "billetdechance")
-            luck_ticket_id = static_cast<int>(i);
-        if (name == "silverflesh" || name == "chairargent")
-            silver_flesh_id = static_cast<int>(i);
-        if (name == "joker") joker_id = static_cast<int>(i);
-    }
-    if (!batter_id || !alpha_id || !luck_ticket_id ||
-        !silver_flesh_id || !joker_id) {
-        dedan_profile_failed = true;
-        return false;
-    }
-
-    Main_Data::game_party->Clear();
-    Main_Data::game_party->AddActor(batter_id);
-    Main_Data::game_party->AddActor(alpha_id);
-    for (int id : {batter_id, alpha_id}) {
-        Game_Actor *actor = Main_Data::game_actors->GetActor(id);
-        if (!actor) return false;
-        actor->ChangeLevel(7, nullptr);
-        actor->SetHp(actor->GetMaxHp());
-        actor->SetSp(actor->GetMaxSp());
-    }
-    Main_Data::game_party->AddItem(luck_ticket_id, 5);
-    Main_Data::game_party->AddItem(silver_flesh_id, 5);
-    Main_Data::game_party->AddItem(joker_id, 5);
-    dedan_profile_ready = true;
-    dedan_profile_failed = false;
-    return true;
-}
 
 extern "C" int off_easyrpg_application_main(void) {
     char game_dir[640] = {};
