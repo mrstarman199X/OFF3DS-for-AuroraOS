@@ -55,14 +55,13 @@ jobs:
           app_root="package/SD/Aurora/Apps/C"
           mkdir -p "$app_root/OFF"
           cp OFF.bin "$app_root/OFF.bin"
-          # Intentionally package no game data. The user supplies a complete
-          # RPG Maker 2000/2003 data folder on the SD card separately.
-          # Runtime discovery accepts any immediate child folder name.
+          # Intentionally package no game data. The user supplies OFF files.
+          # All files/folders belong directly inside SD/Aurora/Apps/C/OFF/.
           cat > package/BUILD_INFO.txt <<'INFO'
           OFF for AuroraOS - native map-runtime test build
           Requires AuroraOS Beta 6 v0.1.5 or later (AURC C-app support).
           Install the contents of SD/ to the root of the 3DS SD card.
-          No game data is bundled. Put your complete game folder inside SD/Aurora/Apps/C/OFF/ using any folder name (for example English). It must contain RPG_RT.ldb and RPG_RT.lmt.
+          Put all OFF game files and folders directly inside SD/Aurora/Apps/C/OFF/. Do not add an extra language/game subfolder. Required root files: RPG_RT.ldb and RPG_RT.lmt.
           INFO
           (
             cd package
