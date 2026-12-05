@@ -4,7 +4,6 @@
  * while the ARM9 is rewriting it.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#include <aurora_app.h>
 #include "app_internal.h"
 #include "audio.h"
 #include <stdint.h>
