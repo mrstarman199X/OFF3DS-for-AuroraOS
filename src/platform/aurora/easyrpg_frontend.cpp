@@ -29,6 +29,8 @@ uint32_t current_keys = 0;
 retro_frame_time_callback_t frame_time_callback = nullptr;
 const char *system_path = nullptr;
 const char *save_path = nullptr;
+bool dedan_battle_ready = false;
+bool dedan_profile_ready = false;
 
 uint32_t key_mask(unsigned id) {
     switch (id) {
@@ -184,9 +186,9 @@ void draw_bottom_status() {
     gfx_print(SCREEN_BOTTOM, 10, 34, FONT_SMALL, COLOR_GRAY,
               "DEDAN BATTLE TEST");
 
-    if (!Main_Data::game_party) {
+    if (!Main_Data::game_party || !dedan_battle_ready) {
         gfx_print(SCREEN_BOTTOM, 10, 78, FONT_REGULAR, COLOR_WHITE,
-                  "Loading battle...");
+                  "Loading OFF battle data...");
         return;
     }
 
@@ -212,9 +214,6 @@ void draw_bottom_status() {
                   "Preparing test party...");
 }
 } // namespace
-
-static bool dedan_battle_ready = false;
-static bool dedan_profile_ready = false;
 
 /* Called by the libretro bootstrap before Player::Run() creates the logo scene.
    This makes the logo scene skip its delay and sends the title scene directly
