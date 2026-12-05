@@ -114,11 +114,24 @@ static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t
     free(b); return 0;
 }
 static void draw_chip_tile(const GfxImage *img, int tile, int x, int y) {
-    int cols;
-    if(!img || tile<0 || img->w<16 || img->h<16) return;
+    int cols, sx, sy;
+    if(!img || tile<0 || img->w<16 || img->h<16 || tile>=10000) return;
     cols=img->w/16;
-    if(cols<=0 || tile/cols >= img->h/16) return;
-    gfx_image_part(SCREEN_TOP,img,(tile%cols)*16,(tile/cols)*16,16,16,x,y);
+    if(cols<=0) return;
+    if(tile>=4000 && tile<4600) {
+        int id=tile-4000, block=id/50, sub=id%50;
+        int bx,by;
+        if(block>=12) return;
+        if(block<4) { bx=(block%2)*3; by=8+(block/2)*4; }
+        else { bx=6+(block%2)*3; by=((block-4)/2)*4; }
+        sx=(bx+(sub%3))*16; sy=(by+((sub/3)%4))*16;
+    } else if(tile>=3000 && tile<4000) {
+        sx=(3+(tile-3000)/50)*16; sy=4*16;
+    } else {
+        sx=(tile%cols)*16; sy=(tile/cols)*16;
+    }
+    if(sx<0 || sy<0 || sx+16>img->w || sy+16>img->h) return;
+    gfx_image_part(SCREEN_TOP,img,sx,sy,16,16,x,y);
 }
 
 static uint32_t tile_color(int v, int upper) {
