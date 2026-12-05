@@ -148,13 +148,44 @@ cleanup:
     return success;
 }
 
-static void scan_directory(const char *root, unsigned depth) {
-    if (depth > 12) return;
+using OffPreprocessProgress = int (*)(unsigned, unsigned);
+
+static unsigned count_pngs(const char *root, unsigned depth) {
+    if (depth > 12) return 0;
     DIR *dir = opendir(root);
-    if (!dir) return;
+    if (!dir) return 0;
+    unsigned count = 0;
     struct dirent *entry;
     while ((entry = readdir(dir)) != nullptr) {
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") ||
+            !strcmp(entry->d_name, "ui"))
+            continue;
+        char path[1024];
+        if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path))
+            continue;
+        struct stat st;
+        if (stat(path, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode))
+            count += count_pngs(path, depth + 1);
+        else if (S_ISREG(st.st_mode)) {
+            const char *ext = strrchr(entry->d_name, '.');
+            if (ext && !strcasecmp(ext, ".png")) ++count;
+        }
+    }
+    closedir(dir);
+    return count;
+}
+
+static bool scan_directory(const char *root, unsigned depth,
+                           OffPreprocessProgress progress,
+                           unsigned total, unsigned &processed) {
+    if (depth > 12) return true;
+    DIR *dir = opendir(root);
+    if (!dir) return true;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") ||
+            !strcmp(entry->d_name, "ui"))
             continue;
         char path[1024];
         if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path))
@@ -162,18 +193,33 @@ static void scan_directory(const char *root, unsigned depth) {
         struct stat st;
         if (stat(path, &st) != 0) continue;
         if (S_ISDIR(st.st_mode)) {
-            scan_directory(path, depth + 1);
+            if (!scan_directory(path, depth + 1, progress, total, processed)) {
+                closedir(dir);
+                return false;
+            }
         } else if (S_ISREG(st.st_mode)) {
             const char *ext = strrchr(entry->d_name, '.');
-            if (ext && !strcasecmp(ext, ".png"))
+            if (ext && !strcasecmp(ext, ".png")) {
                 prepare_one(path);
+                ++processed;
+                if (progress && !progress(processed, total)) {
+                    closedir(dir);
+                    return false;
+                }
+            }
         }
     }
     closedir(dir);
-}
+    return true;
 }
 
-extern "C" void off_prepare_image_cache(const char *game_dir) {
-    if (game_dir && *game_dir)
-        scan_directory(game_dir, 0);
+extern "C" int off_prepare_image_cache(const char *game_dir,
+                                        OffPreprocessProgress progress) {
+    if (!game_dir || !*game_dir) return 0;
+    const unsigned total = count_pngs(game_dir, 0);
+    unsigned processed = 0;
+    if (progress && !progress(0, total)) return 0;
+    if (!scan_directory(game_dir, 0, progress, total, processed)) return 0;
+    if (progress && !progress(total, total)) return 0;
+    return 1;
 }

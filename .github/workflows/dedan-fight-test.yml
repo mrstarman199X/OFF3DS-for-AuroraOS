@@ -33,7 +33,12 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth 1 --recursive https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
-          python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header.s src/OFF.icon
+          python3 tools/easyrpg-aurora/prepare_home_assets.py \
+            --face FaceSet-Zacharie.webp \
+            --banner OFF_battle_banner_400x240.gif \
+            --font Profont.fon \
+            --out build-home-assets
+          python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header.s build-home-assets/OFF-home.png
           test -s AuroraOS/sdk/include/aurora_app.h
           test -s tools/easyrpg-aurora/app_header.s
 
@@ -72,6 +77,10 @@ jobs:
           app_root="package/SD/Aurora/Apps/C"
           mkdir -p "$app_root"
           cp build-off/OFF.bin "$app_root/OFF.bin"
+          ui_root="package/SD/Aurora/Apps/C/OFF/ui"
+          mkdir -p "$ui_root"
+          cp build-home-assets/banner-*.png "$ui_root/"
+          cp peppersteak_banner_15s.wav "$ui_root/banner.wav"
           python3 - <<'PY'
           import struct
           from pathlib import Path

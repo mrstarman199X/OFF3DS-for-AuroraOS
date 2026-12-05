@@ -29,7 +29,7 @@
 extern "C" int off_choose_game_directory(char *out, size_t cap);
 extern "C" size_t off_aurora_audio_batch(const int16_t *input, size_t frames);
 extern "C" void off_aurora_audio_enable(int enabled);
-extern "C" void off_prepare_image_cache(const char *game_dir);
+extern "C" int off_prepare_image_cache(const char *game_dir, int (*progress)(unsigned, unsigned));
 
 namespace {
 bool exit_requested = false;
@@ -132,6 +132,67 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
     }
 }
 
+
+constexpr unsigned PREP_BANNER_FRAMES = 8;
+GfxImage *prep_banner_frames[PREP_BANNER_FRAMES] = {};
+int prep_banner_audio = -1;
+unsigned prep_banner_frame = 0;
+uint32_t prep_banner_last_frame = 0;
+bool prep_banner_loaded = false;
+
+void prep_banner_begin() {
+    if (prep_banner_loaded) return;
+    prep_banner_loaded = true;
+    char path[768];
+    for (unsigned i = 0; i < PREP_BANNER_FRAMES; ++i) {
+        if (snprintf(path, sizeof(path), "%s/ui/banner-%u.png", app_dir(), i) < (int)sizeof(path))
+            prep_banner_frames[i] = gfx_image_load(path);
+    }
+    if (snprintf(path, sizeof(path), "%s/ui/banner.wav", app_dir()) < (int)sizeof(path)) {
+        prep_banner_audio = snd_load(path);
+        if (prep_banner_audio >= 0)
+            snd_music_volume(prep_banner_audio, 42);
+    }
+}
+
+int off_aurora_preprocess_progress(unsigned current, unsigned total) {
+    prep_banner_begin();
+    const uint32_t now = sys_millis();
+    if (now - prep_banner_last_frame >= 140) {
+        prep_banner_frame = (prep_banner_frame + 1) % PREP_BANNER_FRAMES;
+        prep_banner_last_frame = now;
+    }
+
+    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+    if (prep_banner_frames[prep_banner_frame])
+        gfx_image(SCREEN_TOP, prep_banner_frames[prep_banner_frame], 0, 0);
+
+    gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 8));
+    if (prep_banner_frames[prep_banner_frame])
+        gfx_image_scaled(SCREEN_BOTTOM, prep_banner_frames[prep_banner_frame], 0, 0, 320, 192);
+
+    gfx_rect(SCREEN_BOTTOM, 12, 211, 296, 10, RGB(48, 48, 48));
+    if (total) {
+        const unsigned percent = current > total ? 100 : (current * 100u) / total;
+        const int width = static_cast<int>((296u * percent) / 100u);
+        if (width > 0)
+            gfx_rect(SCREEN_BOTTOM, 12, 211, width, 10, RGB(210, 210, 210));
+    }
+    return app_loop() ? 1 : 0;
+}
+
+void prep_banner_end() {
+    if (prep_banner_audio >= 0) {
+        snd_stop_music();
+        snd_unload_all();
+        prep_banner_audio = -1;
+    }
+    for (auto &frame : prep_banner_frames) {
+        if (frame) gfx_image_free(frame);
+        frame = nullptr;
+    }
+    prep_banner_loaded = false;
+}
 
 void draw_bottom_message_window(const void *frame, unsigned frame_width,
                                 unsigned frame_height, size_t pitch) {
@@ -446,9 +507,13 @@ extern "C" int off_easyrpg_application_main(void) {
     system_path = app_dir();
     save_path = game_dir;
 
-    /* Prepare supported indexed PNG assets once, automatically. The original
-       files remain untouched; EasyRPG will prefer the generated XYZ caches. */
-    off_prepare_image_cache(game_dir);
+    /* Show the supplied OFF battle banner while preparing image caches.
+       Original game assets remain untouched; EasyRPG prefers generated XYZ files. */
+    if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
+        prep_banner_end();
+        return 0;
+    }
+    prep_banner_end();
 
     retro_set_environment(environment);
     retro_set_video_refresh(video_refresh);

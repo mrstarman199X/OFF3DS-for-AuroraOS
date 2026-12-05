@@ -124,6 +124,6 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(TARGET OFF_Aurora POST_BUILD
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/package_aurora.py"
           "$<TARGET_FILE:OFF_Aurora>" "${CMAKE_BINARY_DIR}/OFF.bin"
-          "${CMAKE_OBJCOPY}" "${OFF_ROOT}/FaceSet/le batteur2.png"
+          "${CMAKE_OBJCOPY}" "${OFF_ROOT}/FaceSet-Zacharie.webp"
   BYPRODUCTS "${CMAKE_BINARY_DIR}/OFF.bin"
   COMMENT "Packaging AuroraOS OFF application")

@@ -13,18 +13,17 @@ payload = out.with_suffix(".payload")
 subprocess.run([objcopy, "-O", "binary", str(elf), str(payload)], check=True)
 data = payload.read_bytes()
 
-# OFF's requested Home Menu artwork: the frog-mask portrait in the lower-right
-# cell of FaceSet/le batteur2.png, on the requested neutral gray background.
-sheet = Image.open(icon_source).convert("P")
-if sheet.size != (192, 192):
-    raise SystemExit(f"Unexpected OFF face sheet dimensions: {sheet.size}")
-crop = sheet.crop((144, 48, 192, 96)).convert("RGBA")
-pixels = crop.load()
-for y in range(48):
-    for x in range(48):
-        if sheet.getpixel((144 + x, 48 + y)) == 0:
-            pixels[x, y] = (128, 128, 128, 255)
-icon_image = crop.convert("RGB").resize((32, 32), Image.Resampling.NEAREST)
+# The uploaded standalone Zacharie frog-mask talking portrait is the
+# requested Home Menu artwork. Composite any transparency over neutral gray.
+portrait = Image.open(icon_source).convert("RGBA")
+if portrait.width != portrait.height:
+    side = min(portrait.size)
+    left = (portrait.width - side) // 2
+    top = (portrait.height - side) // 2
+    portrait = portrait.crop((left, top, left + side, top + side))
+background = Image.new("RGBA", portrait.size, (128, 128, 128, 255))
+background.alpha_composite(portrait)
+icon_image = background.convert("RGB").resize((32, 32), Image.Resampling.LANCZOS)
 
 # AuroraOS AIC1: 8-byte header followed by 32x32 little-endian RGB565.
 icon = bytearray((65, 73, 67, 49, 0, 0, 0, 0))
