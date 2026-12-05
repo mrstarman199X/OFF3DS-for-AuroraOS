@@ -1,9 +1,12 @@
-Project: OFF for AuroraOS — full-game build
+Project: OFF for AuroraOS — DIY build
 Target: AuroraOS on Old Nintendo 3DS
-Engine: EasyRPG Player with the original OFF RPG Maker 2003 data
+Engine: EasyRPG Player with OFF RPG Maker 2003 data supplied by the user
 Build: GitHub Actions, devkitARM, AuroraOS SDK
 Output: OFF.bin (AURC AuroraOS application)
-Artifact: OFF-AuroraOS-Full-Game
+Artifact: OFF-AuroraOS-DIY
 
-All OFF game files are packaged under /Aurora/Apps/C/OFF/ directly.
-The normal game startup is used; no Dedan battle-test mode or test profile.
+The DIY package contains the runner only. Game files are not embedded or included.
+Install OFF.bin at /Aurora/Apps/C/OFF.bin and put the original OFF game files
+inside /Aurora/Apps/C/OFF/ directly.
+
+A separate losslessly compressed full-game .bin build is planned for later.
