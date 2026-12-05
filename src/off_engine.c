@@ -239,6 +239,14 @@ static void draw_chip_tile(const GfxImage *img, int tile, int x, int y) {
             gfx_image_part(SCREEN_TOP,img,sx,sy,16,16,x,y);
         return;
     }
+    if(tile>=5000 && tile<5144) {
+        int id=tile-5000, col, row;
+        if(id<96) { col=12+id%6; row=id/6; }
+        else { col=18+(id-96)%6; row=(id-96)/6; }
+        if((col+1)*16<=img->w && (row+1)*16<=img->h)
+            gfx_image_part(SCREEN_TOP,img,col*16,row*16,16,16,x,y);
+        return;
+    }
     if(tile>=cols*(img->h/16)) return;
     gfx_image_part(SCREEN_TOP,img,(tile%cols)*16,(tile/cols)*16,16,16,x,y);
 }
