@@ -1,56 +1,164 @@
-/* OFF AuroraOS application entry and game-directory discovery. */
+/* OFF-specific AuroraOS entry point and multi-translation picker. */
 #include <aurora_app.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <dirent.h>
+#include <sys/stat.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-int off_easyrpg_application_main(void);
-int off_find_game_directory(char *out, size_t cap);
-#ifdef __cplusplus
-}
-#endif
+#define OFF_MAX_PROJECTS 32
+#define OFF_PATH_CAP 640
+#define OFF_MAX_DEPTH 5
+
+static char project_paths[OFF_MAX_PROJECTS][OFF_PATH_CAP];
+static int project_count;
 
 static int valid_game(const char *path) {
-    char file[640];
+    char file[OFF_PATH_CAP + 32];
     FILE *fp;
-    snprintf(file, sizeof(file), "%s/RPG_RT.ldb", path);
+    if (snprintf(file, sizeof(file), "%s/RPG_RT.ldb", path) >= (int)sizeof(file))
+        return 0;
     fp = fopen(file, "rb");
     if (!fp) return 0;
     fclose(fp);
-    snprintf(file, sizeof(file), "%s/RPG_RT.lmt", path);
+    if (snprintf(file, sizeof(file), "%s/RPG_RT.lmt", path) >= (int)sizeof(file))
+        return 0;
     fp = fopen(file, "rb");
     if (!fp) return 0;
     fclose(fp);
     return 1;
 }
 
-int off_find_game_directory(char *out, size_t cap) {
-    const char *base = app_dir();
+static int is_off_asset_directory(const char *name) {
+    static const char *const assets[] = {
+        "Backdrop", "Battle", "BattleCharSet", "BattleWeapon", "CharSet",
+        "ChipSet", "FaceSet", "GameOver", "Monster", "Panorama", "Picture",
+        "Sound", "System", "System2", "Title", NULL
+    };
+    int i;
+    for (i = 0; assets[i]; ++i)
+        if (strcmp(name, assets[i]) == 0) return 1;
+    return 0;
+}
+
+static void add_project(const char *path) {
+    int i;
+    if (project_count >= OFF_MAX_PROJECTS) return;
+    for (i = 0; i < project_count; ++i)
+        if (strcmp(project_paths[i], path) == 0) return;
+    snprintf(project_paths[project_count], OFF_PATH_CAP, "%s", path);
+    ++project_count;
+}
+
+static void scan_projects(const char *path, int depth) {
     DIR *dir;
     struct dirent *entry;
-    char candidate[640];
+    if (depth > OFF_MAX_DEPTH || project_count >= OFF_MAX_PROJECTS) return;
+
+    if (valid_game(path))
+        add_project(path);
+
+    dir = opendir(path);
+    if (!dir) return;
+    while ((entry = readdir(dir)) != NULL) {
+        char child[OFF_PATH_CAP];
+        struct stat st;
+        if (entry->d_name[0] == '.') continue;
+        if (is_off_asset_directory(entry->d_name)) continue;
+        if (snprintf(child, sizeof(child), "%s/%s", path, entry->d_name) >=
+            (int)sizeof(child)) continue;
+        if (stat(child, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        scan_projects(child, depth + 1);
+        if (project_count >= OFF_MAX_PROJECTS) break;
+    }
+    closedir(dir);
+}
+
+static int compare_paths(const void *a, const void *b) {
+    const char *pa = (const char *)a;
+    const char *pb = (const char *)b;
+    return strcmp(pa, pb);
+}
+
+static const char *project_label(const char *path, const char *base) {
+    const char *slash;
+    if (strcmp(path, base) == 0) return "OFF (default project)";
+    slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+/* The app folder may contain the original OFF project at its root, plus any
+ * number of complete community translations in arbitrarily named subfolders.
+ * EasyRPG's own Meta.ini translation support also remains available inside
+ * each selected project because the converter never rearranges those files. */
+int off_choose_game_directory(char *out, size_t cap) {
+    const char *base = app_dir();
+    int selected = 0;
+    int first_visible = 0;
+    const int visible_rows = 9;
 
     if (!base || !out || cap == 0) return 0;
-    dir = opendir(base);
-    if (dir) {
-        while ((entry = readdir(dir)) != NULL) {
-            if (entry->d_name[0] == '.') continue;
-            if (snprintf(candidate, sizeof(candidate), "%s/%s",
-                         base, entry->d_name) >= (int)sizeof(candidate)) continue;
-            if (valid_game(candidate)) {
-                snprintf(out, cap, "%s", candidate);
-                closedir(dir);
+    project_count = 0;
+    scan_projects(base, 0);
+    if (project_count == 0) return 0;
+    qsort(project_paths, (size_t)project_count, sizeof(project_paths[0]),
+          compare_paths);
+    if (project_count == 1) {
+        snprintf(out, cap, "%s", project_paths[0]);
+        return 1;
+    }
+
+    while (app_loop()) {
+        uint32_t pressed;
+        int row;
+
+        gfx_clear(SCREEN_TOP, RGB(8, 8, 18));
+        gfx_rect(SCREEN_TOP, 0, 0, 400, 8, RGB(95, 25, 30));
+        gfx_print(SCREEN_TOP, 16, 22, FONT_TITLE, COLOR_WHITE, "OFF");
+        gfx_print(SCREEN_TOP, 16, 55, FONT_REGULAR, COLOR_GRAY,
+                  "Choose your translation");
+
+        gfx_clear(SCREEN_BOTTOM, RGB(10, 10, 18));
+        gfx_print(SCREEN_BOTTOM, 10, 8, FONT_SMALL, COLOR_GRAY,
+                  "OFF GAME DATA");
+        for (row = 0; row < visible_rows; ++row) {
+            int index = first_visible + row;
+            int y = 34 + row * 22;
+            if (index >= project_count) break;
+            if (index == selected)
+                gfx_rect(SCREEN_BOTTOM, 4, y - 2, 312, 20,
+                         RGB(55, 28, 36));
+            gfx_print(SCREEN_BOTTOM, 12, y, FONT_SMALL,
+                      index == selected ? COLOR_WHITE : COLOR_GRAY,
+                      "%s", project_label(project_paths[index], base));
+        }
+        gfx_print(SCREEN_BOTTOM, 8, 226, FONT_SMALL, COLOR_GRAY,
+                  "D-Pad: move   A: select");
+
+        pressed = hid_keys_down();
+        if (pressed & KEY_UP) {
+            if (selected > 0) --selected;
+        } else if (pressed & KEY_DOWN) {
+            if (selected + 1 < project_count) ++selected;
+        } else if (pressed & (KEY_A | KEY_START)) {
+            snprintf(out, cap, "%s", project_paths[selected]);
+            return 1;
+        }
+
+        if (hid_touch_down()) {
+            int y = hid_touch_y();
+            int tapped = first_visible + (y - 34) / 22;
+            if (y >= 34 && y < 34 + visible_rows * 22 &&
+                tapped >= 0 && tapped < project_count) {
+                snprintf(out, cap, "%s", project_paths[tapped]);
                 return 1;
             }
         }
-        closedir(dir);
-    }
-    if (valid_game(base)) {
-        snprintf(out, cap, "%s", base);
-        return 1;
+
+        if (selected < first_visible)
+            first_visible = selected;
+        else if (selected >= first_visible + visible_rows)
+            first_visible = selected - visible_rows + 1;
     }
     return 0;
 }
