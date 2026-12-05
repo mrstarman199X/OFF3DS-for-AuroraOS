@@ -15,8 +15,8 @@
 
 namespace {
 constexpr int kSlots = 15;
-constexpr int kFields = 5;
-const char *field_names[kFields] = {"HP", "CP", "Level", "EXP", "Gold"};
+constexpr int kFields = 6;
+const char *field_names[kFields] = {"HP", "CP", "Level", "EXP", "Gold", "Item Qty"};
 
 bool file_exists(const std::string &path) {
     FILE *f = std::fopen(path.c_str(), "rb");
@@ -60,6 +60,7 @@ int32_t max_for_field(int field) {
         case 0: case 1: return 999999;
         case 2: return 99;
         case 3: return 99999999;
+        case 5: return 99;
         default: return 9999999;
     }
 }
@@ -118,7 +119,7 @@ void draw_slot_screen(int slot, const bool *valid, int selected) {
 }
 
 void draw_editor_screen(const lcf::rpg::Save &save, int actor, int field,
-                        const char *status) {
+                        int item_slot, const char *status) {
     gfx_clear(SCREEN_TOP, RGB(10, 10, 12));
     gfx_clear(SCREEN_BOTTOM, RGB(10, 10, 12));
     gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
@@ -137,23 +138,36 @@ void draw_editor_screen(const lcf::rpg::Save &save, int actor, int field,
                   "Use LEFT/RIGHT to choose character");
     }
     for (int i = 0; i < kFields; ++i) {
-        const int y = 88 + i * 23;
+        const int y = 78 + i * 20;
         int32_t value = 0;
         if (i == 4) value = save.inventory.gold;
-        else if (!save.actors.empty()) {
+        else if (i == 5 && item_slot >= 0 &&
+                 item_slot < static_cast<int>(save.inventory.item_counts.size()))
+            value = save.inventory.item_counts[static_cast<size_t>(item_slot)];
+        else if (i < 4 && !save.actors.empty()) {
             const auto &a = save.actors[static_cast<size_t>(actor)];
             if (i == 0) value = a.current_hp;
             if (i == 1) value = a.current_sp;
             if (i == 2) value = a.level;
             if (i == 3) value = a.exp;
         }
-        gfx_print(SCREEN_BOTTOM, 18, y, FONT_REGULAR,
-                  i == field ? COLOR_WHITE : COLOR_GRAY,
-                  "%c %-5s  %ld", i == field ? '>' : ' ', field_names[i],
-                  static_cast<long>(value));
+        if (i == 5) {
+            const int item_id = item_slot >= 0 &&
+                item_slot < static_cast<int>(save.inventory.item_ids.size())
+                ? save.inventory.item_ids[static_cast<size_t>(item_slot)] : -1;
+            gfx_print(SCREEN_BOTTOM, 18, y, FONT_REGULAR,
+                      i == field ? COLOR_WHITE : COLOR_GRAY,
+                      "%c Item %d  Qty %ld", i == field ? '>' : ' ',
+                      item_id, static_cast<long>(value));
+        } else {
+            gfx_print(SCREEN_BOTTOM, 18, y, FONT_REGULAR,
+                      i == field ? COLOR_WHITE : COLOR_GRAY,
+                      "%c %-5s  %ld", i == field ? '>' : ' ', field_names[i],
+                      static_cast<long>(value));
+        }
     }
-    gfx_print(SCREEN_BOTTOM, 12, 210, FONT_SMALL, COLOR_GRAY, "%s", status);
-    draw_line(229, "UP/DOWN FIELD  LEFT/RIGHT +/-  L/R ACTOR  A SAVE  B BACK", COLOR_WHITE);
+    gfx_print(SCREEN_BOTTOM, 12, 204, FONT_SMALL, COLOR_GRAY, "%s", status);
+    draw_line(229, "UP/DOWN FIELD  L/R ACTOR OR ITEM  LEFT/RIGHT +/-  A SAVE  B BACK", COLOR_WHITE);
 }
 }
 
@@ -167,6 +181,7 @@ extern "C" int off_save_editor_run(const char *game_dir) {
     bool in_editor = false;
     int actor = 0;
     int field = 0;
+    int item_slot = 0;
     int slot = 0;
     std::unique_ptr<lcf::rpg::Save> save;
     char status[64] = "Original save is untouched until you press A to save.";
@@ -207,13 +222,24 @@ extern "C" int off_save_editor_run(const char *game_dir) {
             }
             if (keys & KEY_UP) field = (field + kFields - 1) % kFields;
             if (keys & KEY_DOWN) field = (field + 1) % kFields;
-            if ((keys & KEY_L) && !save->actors.empty() && field != 4)
-                actor = (actor + static_cast<int>(save->actors.size()) - 1) %
-                        static_cast<int>(save->actors.size());
-            if ((keys & KEY_R) && !save->actors.empty() && field != 4)
-                actor = (actor + 1) % static_cast<int>(save->actors.size());
-            int32_t *value = field_ptr(*save, actor, field);
-            if (value && (keys & (KEY_LEFT | KEY_RIGHT | KEY_X | KEY_Y))) {
+            if (field == 5 && !save->inventory.item_counts.empty()) {
+                const int count = static_cast<int>(save->inventory.item_counts.size());
+                if (keys & KEY_L) item_slot = (item_slot + count - 1) % count;
+                if (keys & KEY_R) item_slot = (item_slot + 1) % count;
+            } else if (field < 4 && !save->actors.empty()) {
+                const int count = static_cast<int>(save->actors.size());
+                if (keys & KEY_L) actor = (actor + count - 1) % count;
+                if (keys & KEY_R) actor = (actor + 1) % count;
+            }
+            int32_t *value = field == 5 ? nullptr : field_ptr(*save, actor, field);
+            if (field == 5 && item_slot < static_cast<int>(save->inventory.item_counts.size()) &&
+                (keys & (KEY_LEFT | KEY_RIGHT | KEY_X | KEY_Y))) {
+                int qty = save->inventory.item_counts[static_cast<size_t>(item_slot)];
+                int delta = (keys & (KEY_X | KEY_Y)) ? 10 : 1;
+                if (keys & (KEY_LEFT | KEY_X)) delta = -delta;
+                save->inventory.item_counts[static_cast<size_t>(item_slot)] =
+                    static_cast<uint8_t>(std::max(0, std::min(99, qty + delta)));
+            } else if (value && (keys & (KEY_LEFT | KEY_RIGHT | KEY_X | KEY_Y))) {
                 int64_t delta = 1;
                 if (keys & (KEY_X | KEY_Y)) delta = 10;
                 if (keys & (KEY_LEFT | KEY_X)) delta = -delta;
@@ -230,7 +256,7 @@ extern "C" int off_save_editor_run(const char *game_dir) {
                     std::snprintf(status, sizeof(status), "Save failed; original was preserved.");
                 }
             }
-            draw_editor_screen(*save, actor, field, status);
+            draw_editor_screen(*save, actor, field, item_slot, status);
         }
     }
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
