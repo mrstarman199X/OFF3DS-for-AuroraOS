@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT_EXCLUDES = {
     ".git", ".github", ".vscode", "src", "tools", "vendor", "AuroraOS",
-    "package", "game-data", "dedan-test", "build", "build-dedan",
+    "package", "game-data", "build", "build-off",
     ".off-aurora-prefix", "__pycache__",
 }
 ROOT_FILE_EXCLUDES = {
@@ -54,7 +54,7 @@ def convert(source: Path, destination: Path) -> list[Path]:
             raise SystemExit(f"Not an OFF data set: required file is missing: {signature}")
 
     # This full-game build has one OFF project at the app-data root.
-    # Do not discover or index nested translation folders.
+    # The full-game build uses the single OFF project at the app-data root.
     if not valid_project(source):
         raise SystemExit("OFF root must contain RPG_RT.ldb and RPG_RT.lmt.")
     SOURCE_ROOT = source
