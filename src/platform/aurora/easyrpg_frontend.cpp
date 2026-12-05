@@ -152,15 +152,14 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
             hidden_from_scene = true;
         }
 
-        /* Move only the RPG Maker message window to the touchscreen.
-           Keep its real game dimensions: making this 320x240 was the bug
-           that copied a full-screen panel instead of just the dialogue box. */
-        const int message_width = std::max(1, message->GetWidth());
-        const int message_height = std::max(1, message->GetHeight());
-        bottom_window.SetWidth(message_width);
-        bottom_window.SetHeight(message_height);
-        bottom_window.SetX(std::max(0, (320 - message_width) / 2));
-        bottom_window.SetY(std::max(0, 240 - message_height - 8));
+        /* Keep the full-screen touchscreen dialogue presentation. The game
+           scene stays on the top screen; only the message window is drawn here.
+           EasyRPG stretches the window frame/background while its contents
+           bitmap (text and face graphics) remains at its native dimensions. */
+        bottom_window.SetWidth(320);
+        bottom_window.SetHeight(240);
+        bottom_window.SetX(0);
+        bottom_window.SetY(0);
         bottom_window.SetWindowskin(message->GetWindowskin());
         bottom_window.SetStretch(message->GetStretch());
         bottom_window.SetFont(message->GetFont());
@@ -421,24 +420,6 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
                 fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
             }
         }
-    }
-    /* The message window is presented on the touchscreen only. Mask its
-       original location on the top game image so dialogue is never duplicated. */
-    Window_Message *message = Game_Message::GetWindow();
-    if (message && message->IsMessagePending()) {
-        const int sx = message->GetX();
-        const int sy = message->GetY();
-        const int sw = message->GetWidth();
-        const int sh = message->GetHeight();
-        const int mx = left + static_cast<int>(
-            (static_cast<int64_t>(sx) * draw_w) / static_cast<int>(width));
-        const int my = top + static_cast<int>(
-            (static_cast<int64_t>(sy) * draw_h) / static_cast<int>(height));
-        const int mw = static_cast<int>(
-            (static_cast<int64_t>(sw) * draw_w) / static_cast<int>(width));
-        const int mh = static_cast<int>(
-            (static_cast<int64_t>(sh) * draw_h) / static_cast<int>(height));
-        gfx_rect(SCREEN_TOP, mx, my, mw, mh, RGB(0, 0, 0));
     }
     gfx_mark(SCREEN_TOP);
     refresh_bottom_at_30fps();
