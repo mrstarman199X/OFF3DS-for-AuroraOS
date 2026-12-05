@@ -154,6 +154,8 @@ void prep_banner_begin() {
         prep_banner_image->pixels[i] = 0xFF000000u | (r << 16) | (g << 8) | bl;
     }
 }
+BitmapRef off_load_patch_skin(const char *game_dir);
+
 void prep_draw_window_to_bottom(Window &window, Bitmap &canvas) {
     canvas.Clear();
     window.Update();
@@ -296,7 +298,6 @@ void off_menu_draw_background(const char *game_dir, const char *section);
 void off_patch_draw_textbox(const char *title,
                             const std::vector<std::string> &lines,
                             int selected, const char *footer);
-BitmapRef off_load_patch_skin(const char *game_dir);
 
 bool off_purification_begin(const char *game_dir) {
     prep_banner_begin();
