@@ -1,0 +1,152 @@
+/*
+ * OFF for AuroraOS: one-time, in-app indexed-PNG preparation.
+ * The original game assets are never modified. XYZ files are lossless
+ * sidecar caches understood natively by EasyRPG Player.
+ */
+#include <png.h>
+#include <zlib.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <stdint.h>
+
+namespace {
+static bool prepare_one(const char *png_path) {
+    char xyz_path[1024];
+    char tmp_path[1032];
+    struct stat png_stat;
+    struct stat xyz_stat;
+    if (snprintf(xyz_path, sizeof(xyz_path), "%s", png_path) >= (int)sizeof(xyz_path))
+        return false;
+    char *dot = strrchr(xyz_path, '.');
+    if (!dot) return false;
+    strcpy(dot, ".xyz");
+    if (stat(png_path, &png_stat) != 0) return false;
+    if (stat(xyz_path, &xyz_stat) == 0 && xyz_stat.st_mtime >= png_stat.st_mtime)
+        return false;
+    if (snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", xyz_path) >= (int)sizeof(tmp_path))
+        return false;
+
+    FILE *input = fopen(png_path, "rb");
+    if (!input) return false;
+    png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+    if (!png) { fclose(input); return false; }
+    png_infop info = png_create_info_struct(png);
+    if (!info) { png_destroy_read_struct(&png, nullptr, nullptr); fclose(input); return false; }
+
+    uint8_t *pixels = nullptr;
+    png_bytep *rows = nullptr;
+    uint8_t *payload = nullptr;
+    uint8_t *compressed = nullptr;
+    bool success = false;
+
+    if (setjmp(png_jmpbuf(png))) goto cleanup;
+    png_init_io(png, input);
+    png_read_info(png, info);
+
+    png_uint_32 width = png_get_image_width(png, info);
+    png_uint_32 height = png_get_image_height(png, info);
+    int depth = png_get_bit_depth(png, info);
+    int color = png_get_color_type(png, info);
+    if (!width || !height || width > 65535 || height > 65535 ||
+        depth != 8 || color != PNG_COLOR_TYPE_PALETTE ||
+        (uint64_t)width * height > 16u * 1024u * 1024u)
+        goto cleanup;
+
+    png_colorp palette = nullptr;
+    int palette_count = 0;
+    if (!png_get_PLTE(png, info, &palette, &palette_count) ||
+        !palette || palette_count <= 0 || palette_count > 256)
+        goto cleanup;
+
+    png_set_interlace_handling(png);
+    png_read_update_info(png, info);
+    if (png_get_rowbytes(png, info) != width) goto cleanup;
+
+    const size_t pixel_bytes = (size_t)width * (size_t)height;
+    const size_t payload_bytes = 768u + pixel_bytes;
+    pixels = (uint8_t *)malloc(pixel_bytes);
+    rows = (png_bytep *)malloc((size_t)height * sizeof(png_bytep));
+    payload = (uint8_t *)calloc(payload_bytes, 1);
+    if (!pixels || !rows || !payload) goto cleanup;
+
+    for (png_uint_32 y = 0; y < height; ++y)
+        rows[y] = pixels + (size_t)y * width;
+    png_read_image(png, rows);
+    png_read_end(png, info);
+
+    for (int i = 0; i < palette_count; ++i) {
+        payload[i * 3] = palette[i].red;
+        payload[i * 3 + 1] = palette[i].green;
+        payload[i * 3 + 2] = palette[i].blue;
+    }
+    memcpy(payload + 768, pixels, pixel_bytes);
+
+    uLongf compressed_size = compressBound((uLong)payload_bytes);
+    compressed = (uint8_t *)malloc((size_t)compressed_size);
+    if (!compressed) goto cleanup;
+    if (compress2(compressed, &compressed_size, payload,
+                  (uLong)payload_bytes, Z_BEST_SPEED) != Z_OK)
+        goto cleanup;
+
+    {
+        FILE *output = fopen(tmp_path, "wb");
+        if (!output) goto cleanup;
+        const uint8_t header[8] = {
+            'X', 'Y', 'Z', '1',
+            (uint8_t)(width & 255), (uint8_t)((width >> 8) & 255),
+            (uint8_t)(height & 255), (uint8_t)((height >> 8) & 255)
+        };
+        const bool wrote =
+            fwrite(header, 1, sizeof(header), output) == sizeof(header) &&
+            fwrite(compressed, 1, (size_t)compressed_size, output) == (size_t)compressed_size;
+        const bool closed = fclose(output) == 0;
+        if (!wrote || !closed || rename(tmp_path, xyz_path) != 0) {
+            remove(tmp_path);
+            goto cleanup;
+        }
+    }
+    success = true;
+
+cleanup:
+    free(compressed);
+    free(payload);
+    free(rows);
+    free(pixels);
+    png_destroy_read_struct(&png, &info, nullptr);
+    fclose(input);
+    return success;
+}
+
+static void scan_directory(const char *root, unsigned depth) {
+    if (depth > 12) return;
+    DIR *dir = opendir(root);
+    if (!dir) return;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+        char path[1024];
+        if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path))
+            continue;
+        struct stat st;
+        if (stat(path, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            scan_directory(path, depth + 1);
+        } else if (S_ISREG(st.st_mode)) {
+            const char *ext = strrchr(entry->d_name, '.');
+            if (ext && !strcasecmp(ext, ".png"))
+                prepare_one(path);
+        }
+    }
+    closedir(dir);
+}
+}
+
+extern "C" void off_prepare_image_cache(const char *game_dir) {
+    if (game_dir && *game_dir)
+        scan_directory(game_dir, 0);
+}
