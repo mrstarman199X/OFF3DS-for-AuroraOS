@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <initializer_list>
 
 extern "C" int off_find_game_directory(char *out, size_t cap);
@@ -182,7 +183,7 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
     gfx_mark(SCREEN_TOP);
 }
 
-std::string canonical_name(const std::string &name) {
+std::string canonical_name(std::string_view name) {
     std::string out;
     out.reserve(name.size());
     for (unsigned char c : name) {
