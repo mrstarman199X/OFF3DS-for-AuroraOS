@@ -51,11 +51,11 @@ static int basic_damage(const BattleUnit *src,const BattleUnit *dst,int critical
     return damage<0?0:damage;
 }
 static int skill_damage(const BattleUnit *src,const BattleUnit *dst,
-                        const OffBattleSkill *skill) {
+                        const OffBattleSkill *skill,int target_is_ally) {
     int damage=skill->power;
     damage+=skill->physical_rate*src->atk/20;
     damage+=skill->magical_rate*src->spi/40;
-    if(skill->scope==0 || skill->scope==1) {
+    if(!target_is_ally) {
         damage-=skill->physical_rate*dst->def/40;
         damage-=skill->magical_rate*dst->spi/80;
     }
@@ -106,23 +106,22 @@ static void tick_unit_states(const OffBattleDatabase *db,BattleUnit *u) {
         }
     }
 }
-static int apply_skill(const OffBattleDatabase *db,BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s) {
+static int apply_skill(const OffBattleDatabase *db,BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s,int target_is_ally) {
     int effect, changed=0;
     if(!s || src->sp<s->sp_cost || !dst ||
        (!dst->alive && !(s->state_effects&1u && !s->reverse_state_effect)))return 0;
     src->sp-=s->sp_cost;
     if(s->hit>0 && random_between(1,100)>s->hit) return 1;
-    effect=skill_damage(src,dst,s);
+    effect=skill_damage(src,dst,s,target_is_ally);
     if(s->affect_hp) {
-        if(s->power<0)dst->hp=clampi(dst->hp-effect,0,dst->max_hp);
-        else dst->hp=clampi(dst->hp-effect,0,dst->max_hp);
+        dst->hp=clampi(dst->hp+(target_is_ally?effect:-effect),0,dst->max_hp);
         changed=1;
     }
-    if(s->affect_sp) { dst->sp=clampi(dst->sp-effect,0,dst->max_sp); changed=1; }
-    if(s->affect_attack) { dst->atk=clampi(dst->atk-effect,1,9999); changed=1; }
-    if(s->affect_defense) { dst->def=clampi(dst->def-effect,1,9999); changed=1; }
-    if(s->affect_spirit) { dst->spi=clampi(dst->spi-effect,1,9999); changed=1; }
-    if(s->affect_agility) { dst->agi=clampi(dst->agi-effect,1,9999); changed=1; }
+    if(s->affect_sp) { dst->sp=clampi(dst->sp+(target_is_ally?effect:-effect),0,dst->max_sp); changed=1; }
+    if(s->affect_attack) { dst->atk=clampi(dst->atk+(target_is_ally?effect:-effect),1,9999); changed=1; }
+    if(s->affect_defense) { dst->def=clampi(dst->def+(target_is_ally?effect:-effect),1,9999); changed=1; }
+    if(s->affect_spirit) { dst->spi=clampi(dst->spi+(target_is_ally?effect:-effect),1,9999); changed=1; }
+    if(s->affect_agility) { dst->agi=clampi(dst->agi+(target_is_ally?effect:-effect),1,9999); changed=1; }
     if(dst->hp==0) { dst->alive=0; dst->states|=1u; }
     else dst->alive=1;
     apply_skill_states(db,dst,s);
@@ -240,8 +239,17 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
             if(k&KEY_A && actor->skill_count) {
                 const OffBattleSkill *s=off_battle_skill(&off_battle_db,actor->skills[skill_index]);
                 if(s && party[0].sp>=s->sp_cost) {
-                    selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
-                    if(selected<foe_n)apply_skill(&off_battle_db,&party[0],&foes[selected],s);
+                    if(s->scope<=1) {
+                        if(s->scope==1) {
+                            for(selected=0;selected<foe_n;selected++)
+                                if(foes[selected].alive)apply_skill(&off_battle_db,&party[0],&foes[selected],s,0);
+                        } else {
+                            selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
+                            if(selected<foe_n)apply_skill(&off_battle_db,&party[0],&foes[selected],s,0);
+                        }
+                    } else {
+                        apply_skill(&off_battle_db,&party[0],&party[0],s,1);
+                    }
                     party[0].gauge=0;tick_unit_states(&off_battle_db,&party[0]);mode=0;selected=0;
                 }
             }
@@ -282,7 +290,10 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                 if(chosen>=0 && e->actions[chosen].skill_id>0) {
                     const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[chosen].skill_id);
                     if(s && foes[i].sp>=s->sp_cost)
-                        used_skill=apply_skill(&off_battle_db,&foes[i],&party[0],s);
+                        if(s->scope<=1)
+                        used_skill=apply_skill(&off_battle_db,&foes[i],&party[0],s,0);
+                    else
+                        used_skill=apply_skill(&off_battle_db,&foes[i],&foes[i],s,1);
                 }
             }
             if(!used_skill && (!e || random_between(1,100) <= (e->miss?70:90))) {
