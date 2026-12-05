@@ -606,71 +606,113 @@ static int run_opening_sequence(const char *game_dir, const OffMap *m, int *map_
 }
 
 int off_engine_run(const char *game_dir) {
-    char path[640], chipname[256], chip_path[900]; OffMap map={0}; GfxImage *chip=0;
-    int cx=0,cy=0,map_id=1,player_x=10,player_y=7,intro_done=0;
-    load_start_position(game_dir,&map_id,&player_x,&player_y);
+    char path[640], chipname[256], chip_path[900];
+    OffMap map = {0};
+    GfxImage *chip = 0;
+    int cx = 0, cy = 0, map_id = 1, player_x = 10, player_y = 7;
+    int intro_done = 0;
+    load_start_position(game_dir, &map_id, &player_x, &player_y);
+
     {
         int last_bgm_map = -1;
         for (;;) {
-        if (last_bgm_map != map_id) {
-            play_map_bgm(game_dir, map_id);
-            last_bgm_map = map_id;
-        }
-        snprintf(path,sizeof(path),"%s/Map%04d.lmu",game_dir,map_id);
-        if (!load_map(path,&map)) {
-            gfx_clear(SCREEN_TOP,RGB(12,12,16)); gfx_clear(SCREEN_BOTTOM,RGB(12,12,16));
-            gfx_print(SCREEN_TOP,12,16,FONT_TITLE,COLOR_WHITE,"OFF - Map load failed");
-            gfx_print(SCREEN_TOP,12,52,FONT_SMALL,COLOR_WHITE,"Could not decode %s",path);
-            gfx_print(SCREEN_BOTTOM,12,16,FONT_REGULAR,COLOR_WHITE,"A: retry   B: return");
-            while(app_loop()) { uint32_t k=hid_keys_down(); if(k&KEY_B) { stop_bgm(); return 0; } if(k&KEY_A) break; }
-            continue;
-        }
-        if(chip) { gfx_image_free(chip); chip=0; }
-        if(find_chipset_name(game_dir,map.chipset,chipname,sizeof(chipname))) {
-            snprintf(chip_path,sizeof(chip_path),"%s/ChipSet/%s.png",game_dir,chipname);
-            chip=gfx_image_load(chip_path);
-            if(chip && chip->pixels) {
-                size_t px, total=(size_t)chip->w*(size_t)chip->h;
-                for(px=0;px<total;px++)
-                    if((chip->pixels[px]&0x00FFFFFFu)==0x00FF00FFu) chip->pixels[px]=0;
+            int map_change = 0;
+            if (last_bgm_map != map_id) {
+                play_map_bgm(game_dir, map_id);
+                last_bgm_map = map_id;
             }
-        }
-        if(map_id==9 && !intro_done) {
-            if(run_opening_sequence(game_dir,&map,&map_id,&player_x,&player_y)) {
-                map_free(&map);
-                if(chip) { gfx_image_free(chip); chip=0; }
-                intro_done=1;
+            snprintf(path, sizeof(path), "%s/Map%04d.lmu", game_dir, map_id);
+            if (!load_map(path, &map)) {
+                int retry = 0;
+                gfx_clear(SCREEN_TOP, RGB(12, 12, 16));
+                gfx_clear(SCREEN_BOTTOM, RGB(12, 12, 16));
+                gfx_print(SCREEN_TOP, 12, 16, FONT_TITLE, COLOR_WHITE,
+                          "OFF - Map load failed");
+                gfx_print(SCREEN_TOP, 12, 52, FONT_SMALL, COLOR_WHITE,
+                          "Could not decode %s", path);
+                gfx_print(SCREEN_BOTTOM, 12, 16, FONT_REGULAR, COLOR_WHITE,
+                          "A: retry   B: return");
+                while (app_loop()) {
+                    uint32_t k = hid_keys_down();
+                    if (k & KEY_B) { stop_bgm(); return 0; }
+                    if (k & KEY_A) { retry = 1; break; }
+                }
+                if (!retry) { stop_bgm(); return 0; }
                 continue;
             }
-            intro_done=1;
-        }
-        if(player_x>=map.width) player_x=map.width-1;
-        if(player_y>=map.height) player_y=map.height-1;
-        cx=map.width>25 ? player_x-12 : 0;
-        cy=map.height>15 ? player_y-7 : 0;
-        if(cx<0)cx=0;
-        if(cy<0)cy=0;
-        if(cx>map.width-25)cx=map.width>25?map.width-25:0;
-        if(cy>map.height-15)cy=map.height>15?map.height-15:0;
-        while(app_loop()) {
-            uint32_t k=hid_keys_down();
-            if(k&KEY_B) { if(chip)gfx_image_free(chip); map_free(&map); stop_bgm(); return 0; }
-            if(k&KEY_RIGHT) player_x++;
-            if(k&KEY_LEFT) player_x--;
-            if(k&KEY_DOWN) player_y++;
-            if(k&KEY_UP) player_y--;
-            if(k&KEY_X) { if(chip)gfx_image_free(chip); chip=0; map_free(&map); map_id++; break; }
-            if(player_x<0)player_x=0;
-            if(player_y<0)player_y=0;
-            if(player_x>=map.width)player_x=map.width-1;
-            if(player_y>=map.height)player_y=map.height-1;
-            cx=map.width>25 ? player_x-12 : 0;
-            cy=map.height>15 ? player_y-7 : 0;
-            if(cx<0)cx=0;
-        if(cy<0)cy=0;
-            if(cx>map.width-25)cx=map.width>25?map.width-25:0;
-            if(cy>map.height-15)cy=map.height>15?map.height-15:0;
-            draw_map(&map,chip,cx,cy,player_x,player_y);
+
+            if (chip) { gfx_image_free(chip); chip = 0; }
+            if (find_chipset_name(game_dir, map.chipset, chipname, sizeof(chipname))) {
+                snprintf(chip_path, sizeof(chip_path), "%s/ChipSet/%s.png",
+                         game_dir, chipname);
+                chip = gfx_image_load(chip_path);
+                if (chip && chip->pixels) {
+                    size_t px, total = (size_t)chip->w * (size_t)chip->h;
+                    for (px = 0; px < total; px++)
+                        if ((chip->pixels[px] & 0x00FFFFFFu) == 0x00FF00FFu)
+                            chip->pixels[px] = 0;
+                }
+            }
+
+            if (map_id == 9 && !intro_done) {
+                if (run_opening_sequence(game_dir, &map, &map_id,
+                                         &player_x, &player_y)) {
+                    map_free(&map);
+                    if (chip) { gfx_image_free(chip); chip = 0; }
+                    intro_done = 1;
+                    continue;
+                }
+                intro_done = 1;
+            }
+
+            if (player_x >= map.width) player_x = map.width - 1;
+            if (player_y >= map.height) player_y = map.height - 1;
+            cx = map.width > 25 ? player_x - 12 : 0;
+            cy = map.height > 15 ? player_y - 7 : 0;
+            if (cx < 0) cx = 0;
+            if (cy < 0) cy = 0;
+            if (cx > map.width - 25) cx = map.width > 25 ? map.width - 25 : 0;
+            if (cy > map.height - 15) cy = map.height > 15 ? map.height - 15 : 0;
+
+            while (app_loop()) {
+                uint32_t k = hid_keys_down();
+                if (k & KEY_B) {
+                    if (chip) gfx_image_free(chip);
+                    map_free(&map);
+                    stop_bgm();
+                    return 0;
+                }
+                if (k & KEY_RIGHT) player_x++;
+                if (k & KEY_LEFT) player_x--;
+                if (k & KEY_DOWN) player_y++;
+                if (k & KEY_UP) player_y--;
+                if (k & KEY_X) {
+                    if (chip) { gfx_image_free(chip); chip = 0; }
+                    map_free(&map);
+                    map_id++;
+                    map_change = 1;
+                    break;
+                }
+                if (player_x < 0) player_x = 0;
+                if (player_y < 0) player_y = 0;
+                if (player_x >= map.width) player_x = map.width - 1;
+                if (player_y >= map.height) player_y = map.height - 1;
+                cx = map.width > 25 ? player_x - 12 : 0;
+                cy = map.height > 15 ? player_y - 7 : 0;
+                if (cx < 0) cx = 0;
+                if (cy < 0) cy = 0;
+                if (cx > map.width - 25) cx = map.width > 25 ? map.width - 25 : 0;
+                if (cy > map.height - 15) cy = map.height > 15 ? map.height - 15 : 0;
+                draw_map(&map, chip, cx, cy, player_x, player_y);
+            }
+            if (!map_change) {
+                if (chip) gfx_image_free(chip);
+                map_free(&map);
+                stop_bgm();
+                return 0;
+            }
         }
     }
+    stop_bgm();
+    return 0;
 }
