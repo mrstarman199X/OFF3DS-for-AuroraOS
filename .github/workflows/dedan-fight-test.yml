@@ -16,6 +16,18 @@ jobs:
     steps:
       - name: Check out OFF project
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify pinned EasyRPG engine source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s vendor/easyrpg-player/src/scene_battle_rpg2k3.cpp
+          test -s vendor/easyrpg-player/src/game_battler.cpp
+          test -s vendor/easyrpg-player/src/game_battlealgorithm.cpp
+          test -s vendor/easyrpg-player/src/lcf_data.cpp
+          git -C vendor/easyrpg-player rev-parse HEAD
 
       - name: Check ARM C++ compiler
         shell: bash
