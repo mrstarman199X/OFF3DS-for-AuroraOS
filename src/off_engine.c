@@ -382,7 +382,7 @@ static int run_opening_sequence(const char *game_dir, const OffMap *m, int *map_
         const OffCommand *c=&m->commands[i];
         if(c->code==10110 || c->code==20110) {
             size_t n=strlen(message), add=strlen(c->text);
-            if(n && n+1<sizeof(message)) message[n++]='\\n';
+            if(n && n+1<sizeof(message)) message[n++]='\n';
             if(n+add<sizeof(message)) memcpy(message+n,c->text,add+1);
             if(i+1>=m->command_count || m->commands[i+1].code!=20110) {
                 show_game_message(message); message[0]=0;
