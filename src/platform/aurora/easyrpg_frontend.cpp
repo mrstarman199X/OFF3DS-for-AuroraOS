@@ -30,6 +30,7 @@ extern "C" int off_choose_game_directory(char *out, size_t cap);
 extern "C" size_t off_aurora_audio_batch(const int16_t *input, size_t frames);
 extern "C" void off_aurora_audio_enable(int enabled);
 extern "C" int off_prepare_image_cache(const char *game_dir, int (*progress)(unsigned, unsigned));
+extern "C" int off_delete_image_cache(const char *game_dir, unsigned *deleted);
 
 namespace {
 bool exit_requested = false;
@@ -169,6 +170,65 @@ void prep_banner_end() {
     if (prep_banner_image) gfx_image_free(prep_banner_image);
     prep_banner_image = nullptr;
     prep_banner_loaded = false;
+}
+
+/* Small native AuroraOS patch manager shown before the game starts. */
+int off_patch_manager_menu() {
+    int selected = 0;
+    const char *items[] = {"START OFF", "REBUILD IMAGE PATCH", "DELETE IMAGE PATCH"};
+    while (app_loop()) {
+        const uint32_t keys = hid_keys_down();
+        if (keys & KEY_UP) selected = (selected + 2) % 3;
+        if (keys & KEY_DOWN) selected = (selected + 1) % 3;
+        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
+        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
+        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
+        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH MANAGER");
+        gfx_print(SCREEN_TOP, 16, 94, FONT_SMALL, COLOR_GRAY,
+                  "Lossless cache files are stored beside game assets.");
+        gfx_print(SCREEN_BOTTOM, 14, 16, FONT_BOLD, COLOR_WHITE, "PATCH OPTIONS");
+        for (int i = 0; i < 3; ++i)
+            gfx_print(SCREEN_BOTTOM, 18, 56 + i * 34, FONT_REGULAR,
+                      i == selected ? COLOR_WHITE : COLOR_GRAY,
+                      "%c %s", i == selected ? '>' : ' ', items[i]);
+        gfx_print(SCREEN_BOTTOM, 14, 214, FONT_SMALL, COLOR_GRAY,
+                  "UP/DOWN SELECT   A CONFIRM");
+        if (keys & KEY_A) return selected;
+        if (keys & KEY_B) return 0;
+    }
+    return 0;
+}
+
+bool off_confirm_delete_patch() {
+    while (app_loop()) {
+        const uint32_t keys = hid_keys_down();
+        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
+        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
+        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
+        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "DELETE IMAGE PATCH");
+        gfx_print(SCREEN_BOTTOM, 12, 28, FONT_REGULAR, COLOR_WHITE,
+                  "Remove generated .XYZ cache files?");
+        gfx_print(SCREEN_BOTTOM, 12, 62, FONT_SMALL, COLOR_GRAY,
+                  "Original PNGs and save files are kept.");
+        gfx_print(SCREEN_BOTTOM, 12, 112, FONT_REGULAR, COLOR_WHITE,
+                  "A: DELETE     B: CANCEL");
+        if (keys & KEY_A) return true;
+        if (keys & KEY_B) return false;
+    }
+    return false;
+}
+
+void off_show_patch_result(const char *message) {
+    while (app_loop()) {
+        const uint32_t keys = hid_keys_down();
+        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
+        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
+        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
+        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "PATCH MANAGER");
+        gfx_print(SCREEN_BOTTOM, 12, 46, FONT_REGULAR, COLOR_WHITE, "%s", message);
+        gfx_print(SCREEN_BOTTOM, 12, 210, FONT_SMALL, COLOR_GRAY, "PRESS A TO CONTINUE");
+        if (keys & KEY_A) return;
+    }
 }
 
 void draw_bottom_message_window(const void *frame, unsigned frame_width,
@@ -484,8 +544,35 @@ extern "C" int off_easyrpg_application_main(void) {
     system_path = app_dir();
     save_path = game_dir;
 
-    /* Show the supplied OFF battle banner while preparing image caches.
-       Original game assets remain untouched; EasyRPG prefers generated XYZ files. */
+    /* The patch manager only touches our generated XYZ1 cache files.
+       Start reuses valid caches; rebuild clears them and regenerates them. */
+    bool launch_game = false;
+    while (!launch_game && app_loop()) {
+        const int action = off_patch_manager_menu();
+        if (action == 2) {
+            if (off_confirm_delete_patch()) {
+                unsigned deleted = 0;
+                const bool ok = off_delete_image_cache(game_dir, &deleted) != 0;
+                char result[96];
+                if (ok) std::snprintf(result, sizeof(result), "Deleted %u generated cache files.", deleted);
+                else std::snprintf(result, sizeof(result), "Some cache files could not be removed.");
+                off_show_patch_result(result);
+            }
+            continue;
+        }
+        if (action == 1) {
+            unsigned deleted = 0;
+            if (!off_delete_image_cache(game_dir, &deleted)) {
+                off_show_patch_result("Could not clear all generated cache files.");
+                continue;
+            }
+        }
+        launch_game = true;
+    }
+    if (!launch_game) return 0;
+
+    /* Start prepares missing/outdated caches. Rebuild first removed existing
+       generated caches, so this performs a clean patch pass with visible progress. */
     if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
         prep_banner_end();
         return 0;
