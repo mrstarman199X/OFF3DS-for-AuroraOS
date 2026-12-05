@@ -89,17 +89,25 @@ static bool prepare_one(const char *png_path) {
     if (!width || !height || width > 65535 || height > 65535 ||
         (depth != 1 && depth != 2 && depth != 4 && depth != 8) ||
         color != PNG_COLOR_TYPE_PALETTE ||
-        (uint64_t)width * height > 16u * 1024u * 1024u)
+        (uint64_t)width * height > 16u * 1024u * 1024u) {
+        /* Unsupported artwork remains readable as its original PNG. */
+        state->success = true;
         goto cleanup;
+    }
 
     if (!png_get_PLTE(png, info, &palette, &palette_count) ||
-        !palette || palette_count <= 0 || palette_count > 256)
+        !palette || palette_count <= 0 || palette_count > 256) {
+        state->success = true;
         goto cleanup;
+    }
 
     png_set_packing(png);
     png_set_interlace_handling(png);
     png_read_update_info(png, info);
-    if (png_get_rowbytes(png, info) != width) goto cleanup;
+    if (png_get_rowbytes(png, info) != width) {
+        state->success = true;
+        goto cleanup;
+    }
 
     pixel_bytes = (size_t)width * (size_t)height;
     payload_bytes = 768u + pixel_bytes;
