@@ -13,6 +13,7 @@
 #include "game_party.h"
 #include "main_data.h"
 #include "player.h"
+#include "cache.h"
 #include <lcf/reader_util.h>
 #include <algorithm>
 #include <cctype>
@@ -214,14 +215,51 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
         return;
     }
 
-    gfx_clear(SCREEN_BOTTOM, ink);
-    gfx_rect_outline(SCREEN_BOTTOM, 3, 3, 314, 234, 2, edge);
-
-    /* Outside dialogue, use a dark OFF-like status screen. The party list and
-       live values come from the active RPG Maker party, never a test party. */
+    /* Render the party screen with the active RPG Maker windowskin so the
+       cards read as dialogue boxes instead of generic flat UI panels. */
+    static BitmapRef status_canvas = Bitmap::Create(320, 240, false);
+    static Window status_windows[5];
+    BitmapRef skin = Cache::System();
+    status_canvas->Clear();
+    if (skin) {
+        Window &outer = status_windows[0];
+        outer.SetX(4); outer.SetY(4);
+        outer.SetWidth(312); outer.SetHeight(232);
+        outer.SetWindowskin(skin);
+        outer.SetStretch(true);
+        outer.SetBackOpacity(224);
+        outer.SetFrameOpacity(255);
+        outer.SetOpacity(255);
+        outer.Draw(*status_canvas);
+        for (int i = 0; i < 4; ++i) {
+            Window &card = status_windows[i + 1];
+            card.SetX(9 + (i % 2) * 155);
+            card.SetY(43 + (i / 2) * 94);
+            card.SetWidth(148); card.SetHeight(88);
+            card.SetWindowskin(skin);
+            card.SetStretch(true);
+            card.SetBackOpacity(224);
+            card.SetFrameOpacity(255);
+            card.SetOpacity(255);
+            card.Draw(*status_canvas);
+        }
+    }
+    const auto *status_pixels = static_cast<const uint32_t *>(status_canvas->pixels());
+    const size_t status_pitch = static_cast<size_t>(status_canvas->pitch()) / sizeof(uint32_t);
+    uint8_t *status_fb = gfx_framebuffer(SCREEN_BOTTOM);
+    if (status_pixels && status_fb) {
+        for (int x = 0; x < 320; ++x) {
+            for (int y = 0; y < 240; ++y) {
+                const uint32_t pixel = status_pixels[static_cast<size_t>(y) * status_pitch + x];
+                const size_t at = (static_cast<size_t>(x) * 240u + static_cast<size_t>(239 - y)) * 3u;
+                status_fb[at] = static_cast<uint8_t>(pixel);
+                status_fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+                status_fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+            }
+        }
+        gfx_mark(SCREEN_BOTTOM);
+    }
     gfx_print(SCREEN_BOTTOM, 14, 12, FONT_BOLD, paper, "PARTY STATUS");
-    gfx_line(SCREEN_BOTTOM, 14, 34, 306, 34, edge);
-
     if (!Main_Data::game_party || !Main_Data::game_actors) {
         gfx_print(SCREEN_BOTTOM, 14, 105, FONT_REGULAR, muted, "No party data");
         return;
@@ -239,9 +277,6 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
         const int row = i / 2;
         const int x = 10 + col * 155;
         const int y = 43 + row * 94;
-        gfx_round_rect(SCREEN_BOTTOM, x, y, 148, 88, 4, panel);
-        gfx_rect_outline(SCREEN_BOTTOM, x, y, 148, 88, 1, edge);
-
         const std::string name(actor.GetName());
         gfx_print(SCREEN_BOTTOM, x + 8, y + 6, FONT_BOLD, paper, "%s", name.c_str());
 
@@ -270,15 +305,15 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
         /* Keep the full stat names readable on the narrow 3DS party cards:
            labels and numeric values get separate rows instead of overflowing
            the card when an actor has four-digit values. */
-        gfx_print(SCREEN_BOTTOM, text_x, y + 27, FONT_SMALL, muted, "Health");
-        gfx_print(SCREEN_BOTTOM, text_x, y + 38, FONT_SMALL, paper,
+        gfx_print(SCREEN_BOTTOM, text_x, y + 26, FONT_REGULAR, muted, "Health");
+        gfx_print(SCREEN_BOTTOM, text_x, y + 38, FONT_BOLD, paper,
                   "%d/%d", hp, max_hp);
         gfx_rect(SCREEN_BOTTOM, text_x, y + 50, 78, 4, RGB(55, 48, 45));
         gfx_rect(SCREEN_BOTTOM, text_x, y + 50,
                  78 * std::min(hp, max_hp) / max_hp, 4, RGB(166, 65, 58));
-        gfx_print(SCREEN_BOTTOM, text_x, y + 57, FONT_SMALL, muted,
+        gfx_print(SCREEN_BOTTOM, text_x, y + 56, FONT_REGULAR, muted,
                   "Competence");
-        gfx_print(SCREEN_BOTTOM, text_x, y + 68, FONT_SMALL, paper,
+        gfx_print(SCREEN_BOTTOM, text_x, y + 68, FONT_BOLD, paper,
                   "%d/%d", competence, max_competence);
         gfx_rect(SCREEN_BOTTOM, text_x, y + 80, 78, 4, RGB(55, 48, 45));
         gfx_rect(SCREEN_BOTTOM, text_x, y + 80,
