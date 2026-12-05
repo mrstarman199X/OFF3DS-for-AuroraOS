@@ -47,7 +47,35 @@ static void field_string(const unsigned char *b, size_t at, size_t len,
     out[n] = 0;
 }
 
-static int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
+
+static int parse_enemy_actions(const unsigned char *b, size_t at, size_t end,
+                               OffBattleEnemy *enemy) {
+    uint32_t count,i;
+    if(!read_var(b,end,&at,&count) || count>8) return 0;
+    for(i=0;i<count;i++) {
+        uint32_t record,fid; size_t value,len; int rc; OffBattleEnemyAction *a;
+        if(!read_var(b,end,&at,&record)) return 0;
+        if(!record) continue;
+        a=&enemy->actions[enemy->action_count++]; memset(a,0,sizeof(*a));
+        while(at<end) {
+            rc=field_next(b,end,&at,&fid,&value,&len);
+            if(rc==2) break; if(rc!=1) return 0;
+            switch(fid) {
+                case 0x01: field_int(b,value,len,&a->kind); break;
+                case 0x02: field_int(b,value,len,&a->basic); break;
+                case 0x03: field_int(b,value,len,&a->skill_id); break;
+                case 0x04: field_int(b,value,len,&a->enemy_id); break;
+                case 0x05: field_int(b,value,len,&a->condition_type); break;
+                case 0x06: field_int(b,value,len,&a->condition_param1); break;
+                case 0x07: field_int(b,value,len,&a->condition_param2); break;
+                case 0x0d: field_int(b,value,len,&a->rating); break;
+                default: break;
+            }
+        }
+    }
+    return 1;
+}
+\nstatic int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count, i;
     if (!read_var(b, end, &at, &count) || count > OFF_BATTLE_MAX_ENEMIES)
@@ -78,7 +106,7 @@ static int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
                 case 0x0b: field_int(b,value,len,&e->exp); break;
                 case 0x0c: field_int(b,value,len,&e->gold); break;
                 case 0x0d: field_int(b,value,len,&e->drop_id); break;
-                case 0x0e: field_int(b,value,len,&e->drop_rate); break;
+                case 0x0e: field_int(b,value,len,&e->drop_rate); break;\n                case 0x2a: if(!parse_enemy_actions(b,value,value+len,e)) return 0; break;
                 default: break;
             }
         }
