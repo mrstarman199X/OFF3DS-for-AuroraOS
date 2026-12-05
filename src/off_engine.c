@@ -60,7 +60,7 @@ static int load_map(const char *path, OffMap *m) {
             uint32_t count=0, n; size_t q=at;
             if(read_var(buf,end,&q,&count)) {
                 for(n=0;n<count && n<512 && q<end;n++) {
-                    uint32_t record; int ex=-1,ey=-1; char ename[40]="";
+                    uint32_t record; int ex=0,ey=0; char ename[40]="";
                     if(!read_var(buf,end,&q,&record)) break;
                     while(q<end) {
                         uint32_t fid,flen; size_t fend;
