@@ -72,7 +72,7 @@ static int unit_can_act(const OffBattleDatabase *db,const BattleUnit *u) {
 }
 static void apply_skill_states(const OffBattleDatabase *db,BattleUnit *dst,
                                const OffBattleSkill *s) {
-    int i,was_dead=!dst->alive;
+    int i,had_death=(dst->states & 1u)!=0;
     for(i=0;i<db->state_count && i<32;i++) if(s->state_effects & (1u<<i)) {
         uint32_t bit=1u<<i;
         const OffBattleState *state=off_battle_state(db,i+1);
@@ -85,7 +85,7 @@ static void apply_skill_states(const OffBattleDatabase *db,BattleUnit *dst,
         }
     }
     if(dst->states & 1u) { dst->hp=0; dst->alive=0; }
-    else if(was_dead) { dst->hp=1; dst->alive=1; }
+    else if(had_death) { dst->hp=1; dst->alive=1; }
 }
 static void tick_unit_states(const OffBattleDatabase *db,BattleUnit *u) {
     int i;
@@ -95,7 +95,7 @@ static void tick_unit_states(const OffBattleDatabase *db,BattleUnit *u) {
             int poison=u->max_hp/10;
             if(poison<1)poison=1;
             u->hp=clampi(u->hp-poison,0,u->max_hp);
-            if(!u->hp)u->alive=0;
+            if(!u->hp) { u->alive=0; u->states|=1u; }
         }
         if(u->state_turns[i]>0 && --u->state_turns[i]<=0) {
             if(s && s->auto_release_prob>0 &&
@@ -122,8 +122,10 @@ static int apply_skill(const OffBattleDatabase *db,BattleUnit *src,BattleUnit *d
     if(s->affect_defense) { dst->def=clampi(dst->def-effect,1,9999); changed=1; }
     if(s->affect_spirit) { dst->spi=clampi(dst->spi-effect,1,9999); changed=1; }
     if(s->affect_agility) { dst->agi=clampi(dst->agi-effect,1,9999); changed=1; }
+    if(dst->hp==0) { dst->alive=0; dst->states|=1u; }
+    else dst->alive=1;
     apply_skill_states(db,dst,s);
-    if(dst->hp==0)dst->alive=0;
+    if(dst->hp==0) { dst->alive=0; dst->states|=1u; }
     return changed || s->state_effects!=0;
 }
 static void draw_bar(int screen,int x,int y,int w,int h,int value,int max) {
@@ -252,7 +254,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                         random_between(1,actor->critical_hit_chance)==1;
                     int dmg=basic_damage(&party[0],&foes[selected],crit);
                     foes[selected].hp=clampi(foes[selected].hp-dmg,0,foes[selected].max_hp);
-                    if(!foes[selected].hp)foes[selected].alive=0;
+                    if(!foes[selected].hp) { foes[selected].alive=0; foes[selected].states|=1u; }
                     party[0].gauge=0;tick_unit_states(&off_battle_db,&party[0]);mode=0;selected=0;
                 }
             }
@@ -277,7 +279,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
             if(!used_skill && (!e || random_between(1,100) <= (e->miss?70:90))) {
                 dmg=basic_damage(&foes[i],&party[0],crit);
                 party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
-                if(!party[0].hp)party[0].alive=0;
+                if(!party[0].hp) { party[0].alive=0; party[0].states|=1u; }
             }
             foes[i].gauge=0;
             tick_unit_states(&off_battle_db,&foes[i]);
