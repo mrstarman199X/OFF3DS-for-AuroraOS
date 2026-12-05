@@ -121,34 +121,62 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
     if (!data || !width || !height) return;
 
-    /* Keep 320x240 RPG Maker output pixel-perfect and centered on 400x240. */
-    float sx = 320.0f / static_cast<float>(width);
-    float sy = 240.0f / static_cast<float>(height);
-    float scale = std::min(sx, sy);
-    int draw_w = static_cast<int>(width * scale);
-    int draw_h = static_cast<int>(height * scale);
-    int left = (400 - draw_w) / 2;
-    int top = (240 - draw_h) / 2;
+    /* Preserve the 4:3 game image on the wider 400x240 top screen. */
+    int draw_w = 320;
+    int draw_h = 240;
+    if (static_cast<uint64_t>(width) * 240u >
+        static_cast<uint64_t>(height) * 320u) {
+        draw_h = static_cast<int>(
+            (static_cast<uint64_t>(height) * 320u) / width);
+    } else {
+        draw_w = static_cast<int>(
+            (static_cast<uint64_t>(width) * 240u) / height);
+    }
+    if (draw_w <= 0 || draw_h <= 0) return;
+
+    const int left = (400 - draw_w) / 2;
+    const int top = (240 - draw_h) / 2;
     uint8_t *fb = gfx_framebuffer(SCREEN_TOP);
     if (!fb) return;
-
     const auto *bytes = static_cast<const uint8_t *>(data);
-    for (int y = 0; y < draw_h; ++y) {
-        unsigned src_y = static_cast<unsigned>(
-            (static_cast<uint64_t>(y) * height) / draw_h);
-        const uint32_t *row =
-            reinterpret_cast<const uint32_t *>(bytes + src_y * pitch);
-        for (int x = 0; x < draw_w; ++x) {
-            unsigned src_x = static_cast<unsigned>(
-                (static_cast<uint64_t>(x) * width) / draw_w);
-            uint32_t pixel = row[src_x]; /* XRGB8888, little-endian B,G,R,X */
-            int dx = left + x;
-            int dy = top + y;
-            size_t at = (static_cast<size_t>(dx) * 240u +
-                         static_cast<size_t>(239 - dy)) * 3u;
-            fb[at + 0] = static_cast<uint8_t>(pixel & 0xffu);
-            fb[at + 1] = static_cast<uint8_t>((pixel >> 8) & 0xffu);
-            fb[at + 2] = static_cast<uint8_t>((pixel >> 16) & 0xffu);
+
+    if (width == static_cast<unsigned>(draw_w) &&
+        height == static_cast<unsigned>(draw_h)) {
+        /* Normal RPG Maker 2003 frame: no scaling or per-pixel division. */
+        for (int y = 0; y < draw_h; ++y) {
+            const auto *row = reinterpret_cast<const uint32_t *>(
+                bytes + static_cast<size_t>(y) * pitch);
+            for (int x = 0; x < draw_w; ++x) {
+                const uint32_t pixel = row[x];
+                const size_t at =
+                    (static_cast<size_t>(left + x) * 240u +
+                     static_cast<size_t>(239 - (top + y))) * 3u;
+                fb[at + 0] = static_cast<uint8_t>(pixel);
+                fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+                fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+            }
+        }
+    } else {
+        /* Fixed-point nearest-neighbour scaling avoids 64-bit division in
+           the inner pixel loop on the Old 3DS ARM946E-S. */
+        const uint32_t x_step = static_cast<uint32_t>(
+            (static_cast<uint64_t>(width) << 16) / draw_w);
+        const uint32_t y_step = static_cast<uint32_t>(
+            (static_cast<uint64_t>(height) << 16) / draw_h);
+        uint32_t src_y_fp = 0;
+        for (int y = 0; y < draw_h; ++y, src_y_fp += y_step) {
+            const auto *row = reinterpret_cast<const uint32_t *>(
+                bytes + static_cast<size_t>(src_y_fp >> 16) * pitch);
+            uint32_t src_x_fp = 0;
+            for (int x = 0; x < draw_w; ++x, src_x_fp += x_step) {
+                const uint32_t pixel = row[src_x_fp >> 16];
+                const size_t at =
+                    (static_cast<size_t>(left + x) * 240u +
+                     static_cast<size_t>(239 - (top + y))) * 3u;
+                fb[at + 0] = static_cast<uint8_t>(pixel);
+                fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+                fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+            }
         }
     }
     gfx_mark(SCREEN_TOP);
