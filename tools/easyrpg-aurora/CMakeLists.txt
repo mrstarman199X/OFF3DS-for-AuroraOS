@@ -52,6 +52,7 @@ target_link_libraries(EasyRPG_Player ${PNG_LIBRARIES} ${ZLIB_LIBRARIES})
 target_include_directories(EasyRPG_Player PRIVATE
   ${PNG_INCLUDE_DIRS}
   "${AURORA_SDK}/include"
+  "${OFF_ROOT}/build-home-assets"
   "${OFF_ROOT}/vendor/easyrpg-player/builds/libretro/libretro-common/include")
 # The stock libretro UI conditionally compiles controller polling/mapping.
 # AuroraOS maps the real 3DS buttons through this existing input path.
@@ -124,6 +125,6 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(TARGET OFF_Aurora POST_BUILD
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/package_aurora.py"
           "$<TARGET_FILE:OFF_Aurora>" "${CMAKE_BINARY_DIR}/OFF.bin"
-          "${CMAKE_OBJCOPY}" "${OFF_ROOT}/FaceSet-Zacharie.webp"
+          "${CMAKE_OBJCOPY}" "${OFF_ROOT}/build-home-assets/OFF-home.png"
   BYPRODUCTS "${CMAKE_BINARY_DIR}/OFF.bin"
   COMMENT "Packaging AuroraOS OFF application")
