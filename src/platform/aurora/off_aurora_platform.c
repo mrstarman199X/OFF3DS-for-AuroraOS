@@ -69,9 +69,9 @@ void off_platform_blit_rgb565(int screen, const uint16_t *pixels,
         for (y = 0; y < height; ++y) {
             uint16_t p = pixels[y * pitch + x];
             size_t at = ((size_t)x * 240u + (size_t)(239 - y)) * 3u;
-            fb[at + 0] = (uint8_t)(((p >> 11) & 31u) * 255u / 31u);
+            fb[at + 0] = (uint8_t)((p & 31u) * 255u / 31u);
             fb[at + 1] = (uint8_t)(((p >> 5) & 63u) * 255u / 63u);
-            fb[at + 2] = (uint8_t)((p & 31u) * 255u / 31u);
+            fb[at + 2] = (uint8_t)(((p >> 11) & 31u) * 255u / 31u);
         }
     }
     gfx_mark(s);
