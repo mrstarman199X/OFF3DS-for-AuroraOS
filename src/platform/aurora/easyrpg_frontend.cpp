@@ -288,6 +288,9 @@ void off_patch_remove_marker(const char *game_dir) {
 void off_menu_draw_background(const char *game_dir, const char *section);
 
 bool off_purification_begin(const char *game_dir) {
+    prep_banner_begin();
+    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+    if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     static BitmapRef begin_canvas = Bitmap::Create(320, 240, false);
     static Window_Base begin_window(4, 70, 312, 92);
     begin_window.SetVisible(false);
@@ -303,14 +306,13 @@ bool off_purification_begin(const char *game_dir) {
                                          "PURIFICATION IN PROGRESS");
     begin_window.GetContents()->TextDraw(12, 34, Font::ColorDefault,
                                          "Please wait...");
-    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
-    off_menu_load_assets(game_dir);
-    if (off_menu_title)
-        gfx_image_scaled(SCREEN_TOP, off_menu_title, 0, 0, 400, 240);
     gfx_clear(SCREEN_BOTTOM, RGB(0, 0, 0));
     prep_draw_window_to_bottom(begin_window, *begin_canvas);
     /* Respect HOME/exit before beginning destructive SD-card work. */
-    if (!app_loop()) return false;
+    if (!app_loop()) {
+        prep_banner_end();
+        return false;
+    }
 
     /* AuroraOS loops the loaded music handle on its dedicated music voice.
        Missing audio is non-fatal: patching must still work silently. */
@@ -323,6 +325,7 @@ bool off_purification_begin(const char *game_dir) {
 }
 void off_purification_finish(const char *game_dir, bool success) {
     snd_stop_music();
+    prep_banner_end();
     static int damage_sound = -2;
     if (success) {
         if (damage_sound == -2)
