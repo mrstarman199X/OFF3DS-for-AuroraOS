@@ -134,9 +134,6 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
                                 unsigned frame_height, size_t pitch) {
     static std::string face_paths[4];
     static GfxImage *face_images[4] = {nullptr, nullptr, nullptr, nullptr};
-    constexpr uint32_t ink = RGB(8, 8, 10);
-    constexpr uint32_t panel = RGB(20, 20, 24);
-    constexpr uint32_t edge = RGB(150, 130, 105);
     constexpr uint32_t paper = RGB(222, 214, 194);
     constexpr uint32_t muted = RGB(164, 154, 137);
 
@@ -325,12 +322,18 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
 void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
                                   unsigned height, size_t pitch) {
     static bool top_initialized = false;
+    static unsigned bottom_refresh_counter = 0;
+    auto refresh_bottom_at_30fps = [&]() {
+        if ((bottom_refresh_counter++ & 1u) == 0u)
+            draw_bottom_message_window(data, width, height, pitch);
+    };
     static int previous_draw_width = 0;
     static int previous_draw_height = 0;
     if (!data || !width || !height) {
         gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
         gfx_mark(SCREEN_TOP);
-        draw_bottom_message_window(nullptr, 0, 0, 0);
+        if ((bottom_refresh_counter++ & 1u) == 0u)
+            draw_bottom_message_window(nullptr, 0, 0, 0);
         return;
     }
 
@@ -346,7 +349,7 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
             (static_cast<uint64_t>(width) * 240u) / height);
     }
     if (draw_w <= 0 || draw_h <= 0) {
-        draw_bottom_message_window(nullptr, width, height, pitch);
+        refresh_bottom_at_30fps();
         return;
     }
 
@@ -434,7 +437,7 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
         gfx_rect(SCREEN_TOP, mx, my, mw, mh, RGB(0, 0, 0));
     }
     gfx_mark(SCREEN_TOP);
-    draw_bottom_message_window(data, width, height, pitch);
+    refresh_bottom_at_30fps();
 }
 
 } // namespace
