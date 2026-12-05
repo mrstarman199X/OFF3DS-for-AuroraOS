@@ -44,8 +44,12 @@ int pthread_cond_broadcast(pthread_cond_t *cond) { (void)cond; return 0; }
 
 int pthread_once(pthread_once_t *once, void (*routine)(void)) {
     if (!once || !routine) return EINVAL;
-    if (*once == PTHREAD_ONCE_INIT) {
-        *once = (pthread_once_t)1;
+    /* Newlib's pthread_once_t is a zero-initialized struct rather than
+       an integer. Its initializer is all-zero, so use its first word as the
+       one-time completion flag on this deliberately single-threaded port. */
+    volatile unsigned int *state = (volatile unsigned int *)(void *)once;
+    if (*state == 0u) {
+        *state = 1u;
         routine();
     }
     return 0;
