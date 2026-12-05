@@ -213,6 +213,8 @@ static bool scan_directory(const char *root, unsigned depth,
     return true;
 }
 
+} // namespace
+
 extern "C" int off_prepare_image_cache(const char *game_dir,
                                         OffPreprocessProgress progress) {
     if (!game_dir || !*game_dir) return 0;
