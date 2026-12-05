@@ -276,7 +276,9 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
 
     if (state != rendered_state) {
         for (Window_Base *window : actor_windows) {
-            window->CancelFace();
+            /* This pinned EasyRPG revision declares CancelFace but does not
+               provide a linkable implementation. Keep the contents clear;
+               face requests remain managed by Window_Base's async handler. */
             window->GetContents()->Clear();
         }
         for (int i = 0; i < count; ++i) {
