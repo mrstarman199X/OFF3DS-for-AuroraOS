@@ -201,6 +201,7 @@ static void stop_bgm(void) {
     if (app_from_home() && snd_available()) {
         snd_stop_music();
         snd_unload_all();
+        off_battle_sound_reset();
     }
     current_bgm_handle = -1;
     current_bgm_name[0] = 0;
@@ -224,6 +225,7 @@ static void play_bgm(const char *game_dir, const char *name, int volume) {
     snprintf(path, sizeof(path), "%s/Music/%s.wav", game_dir, name);
     snd_stop_music();
     snd_unload_all();
+    off_battle_sound_reset();
     handle = snd_load(path);
     current_bgm_handle = handle;
     current_bgm_name[0] = 0;
