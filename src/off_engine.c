@@ -48,7 +48,7 @@ static int load_map(const char *path, OffMap *m) {
         if (!read_var(buf, (size_t)sz, &at, &id) ||
             !read_var(buf, (size_t)sz, &at, &len) || len > (size_t)sz - at) break;
         end = at + len;
-        if (id == 1 && len) m->chipset = (int)buf[at];
+        if (id == 1 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->chipset=(int)v; }
         else if (id == 2 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->width=(int)v; }
         else if (id == 3 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->height=(int)v; }
         else if (id == 0x0b && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->scroll=(int)v; }
