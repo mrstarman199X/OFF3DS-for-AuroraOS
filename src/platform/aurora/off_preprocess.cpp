@@ -44,8 +44,8 @@ static bool prepare_one(const char *png_path) {
     bool success = false;
     png_uint_32 width = 0, height = 0;
     int depth = 0, color = 0;
-    palette = nullptr;
-    palette_count = 0;
+    png_colorp palette = nullptr;
+    int palette_count = 0;
     size_t pixel_bytes = 0, payload_bytes = 0;
     uLongf compressed_size = 0;
 
@@ -62,8 +62,6 @@ static bool prepare_one(const char *png_path) {
         (uint64_t)width * height > 16u * 1024u * 1024u)
         goto cleanup;
 
-    png_colorp palette = nullptr;
-    int palette_count = 0;
     if (!png_get_PLTE(png, info, &palette, &palette_count) ||
         !palette || palette_count <= 0 || palette_count > 256)
         goto cleanup;
