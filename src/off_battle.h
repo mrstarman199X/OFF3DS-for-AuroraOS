@@ -30,14 +30,14 @@ typedef struct {
 } OffBattleActor;
 
 typedef struct {
-    int id, type, scope, sp_cost, power, hit, animation_id;
+    int id, type, scope, sp_cost, power, hit, animation_id;\n    int physical_rate, magical_rate, variance, reverse_state_effect;\n    uint32_t state_effects, attribute_effects;
     int affect_hp, affect_sp, affect_attack, affect_defense, affect_spirit, affect_agility;
     char name[64], description[128];
 } OffBattleSkill;
 
 typedef struct {
     int id, type, uses, price, recover_hp, recover_hp_rate, recover_sp, recover_sp_rate;
-    int skill_id, state_chance, ko_only;
+    int skill_id, state_chance, ko_only;\n    uint32_t state_set;
     char name[64], description[128];
 } OffBattleItem;
 
