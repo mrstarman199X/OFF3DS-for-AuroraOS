@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 git ca-certificates
+          apt-get install -y --no-install-recommends python3 git ca-certificates ffmpeg
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
 
