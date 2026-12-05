@@ -136,9 +136,10 @@ static void draw_bar(int screen,int x,int y,int w,int h,int value,int max) {
 }
 static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
                         BattleUnit *party,int party_n,BattleUnit *foes,int foe_n,
-                        GfxImage **images,int selected,int mode,int skill_index) {
+                        GfxImage **images,GfxImage *background,int selected,int mode,int skill_index) {
     int i,slotw=400/(foe_n?foe_n:1);
     gfx_clear(SCREEN_TOP,RGB(10,11,14));
+    if(background)gfx_image_scaled(SCREEN_TOP,background,0,0,400,240);
     gfx_print(SCREEN_TOP,8,6,FONT_SMALL,COLOR_GRAY,"OFF");
     for(i=0;i<foe_n;i++) {
         const OffBattleEnemy *e=off_battle_enemy(db,foes[i].id);
@@ -199,6 +200,7 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
 int off_battle_run_test(const char *game_dir,int troop_id) {
     BattleUnit party[1],foes[OFF_BATTLE_MAX_MEMBERS];
     GfxImage *images[OFF_BATTLE_MAX_MEMBERS]={0};
+    GfxImage *background=0;
     const OffBattleTroop *troop;
     const OffBattleActor *actor;
     int party_n=1,foe_n=0,i,selected=0,mode=0,skill_index=0,done=0;
@@ -208,6 +210,10 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
     troop=off_battle_troop(&off_battle_db,troop_id);
     if(!troop)return 0;
     init_actor(&party[0],actor);
+    if(off_battle_db.test_background[0]) {
+        snprintf(path,sizeof(path),"%s/Backdrop/%s.png",game_dir,off_battle_db.test_background);
+        background=gfx_image_load(path);
+    }
     for(i=0;i<troop->member_count;i++) {
         const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,troop->members[i].enemy_id);
         if(!e || troop->members[i].hidden || foe_n>=OFF_BATTLE_MAX_MEMBERS)continue;
@@ -315,7 +321,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
             int alive=0;for(i=0;i<foe_n;i++)alive+=foes[i].alive;
             if(!alive || !party[0].alive)done=1;
         }
-        draw_battle(&off_battle_db,troop,party,party_n,foes,foe_n,images,selected,mode,skill_index);
+        draw_battle(&off_battle_db,troop,party,party_n,foes,foe_n,images,background,selected,mode,skill_index);
     }
     gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
     gfx_print(SCREEN_BOTTOM,14,90,FONT_TITLE,COLOR_WHITE,
@@ -323,5 +329,6 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
     gfx_print(SCREEN_BOTTOM,14,208,FONT_SMALL,COLOR_GRAY,"A: RETOUR");
     while(app_loop())if(hid_keys_down()&(KEY_A|KEY_B))break;
     for(i=0;i<foe_n;i++)if(images[i])gfx_image_free(images[i]);
+    if(background)gfx_image_free(background);
     return party[0].alive;
 }
