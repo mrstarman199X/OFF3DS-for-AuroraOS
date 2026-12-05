@@ -80,22 +80,22 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build-dedan --parallel "$(nproc)"
           test -s build-dedan/OFF.bin
-          mkdir -p package/SD/Aurora/Apps/C/OFF/English
-          cp build-dedan/OFF.bin package/SD/Aurora/Apps/C/OFF/OFF.bin
-          for item in "$GITHUB_WORKSPACE"/* "$GITHUB_WORKSPACE"/.[!.]*; do
-            [ -e "$item" ] || continue
-            name="$(basename "$item")"
-            case "$name" in
-              .git|.github|.gitmodules|.gitignore|src|tools|vendor|dedan-test|AuroraOS|package|build-dedan|.off-aurora-prefix|README*|LICENSE*|OFF-AuroraOS-*.zip)
-                continue ;;
-            esac
-            cp -R "$item" package/SD/Aurora/Apps/C/OFF/English/
-          done
+          app_root="package/SD/Aurora/Apps/C"
+          off_data="$app_root/OFF"
+          mkdir -p "$app_root"
+          cp build-dedan/OFF.bin "$app_root/OFF.bin"
+          python3 tools/convert_off.py --source "$GITHUB_WORKSPACE" --destination "$off_data"
+          test -s "$off_data/RPG_RT.ldb"
+          test -s "$off_data/RPG_RT.lmt"
+          mkdir -p "$off_data/TestProfiles"
+          cp dedan-test/profile.json "$off_data/TestProfiles/dedan-fight-test.json"
           cat > package/BUILD_INFO.txt <<'INFO'
-          OFF AuroraOS Dedan Fight Test
-          EasyRPG Player interpreter and RPG Maker 2003 battle engine compiled for the AuroraOS ARM9 app runtime.
+          OFF AuroraOS runner — Dedan encounter test build
+          This runner uses EasyRPG Player's original RPG Maker 2003 interpreter and battle engine.
+          All OFF data and language folders are preserved by the OFF-specific converter.
           Install the contents of SD/ to the root of the 3DS SD card.
-          Game data is placed in Aurora/Apps/C/OFF/English beside OFF.bin.
+          App: Aurora/Apps/C/OFF.bin
+          Game data: Aurora/Apps/C/OFF/
           INFO
           (
             cd package
