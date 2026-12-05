@@ -213,7 +213,57 @@ static bool scan_directory(const char *root, unsigned depth,
     return true;
 }
 
+
+static bool delete_cached_xyz(const char *root, unsigned depth, unsigned &deleted) {
+    if (depth > 12) return true;
+    DIR *dir = opendir(root);
+    if (!dir) return false;
+    bool ok = true;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") ||
+            !strcmp(entry->d_name, "ui"))
+            continue;
+        char path[1024];
+        if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path)) {
+            ok = false;
+            continue;
+        }
+        struct stat st;
+        if (stat(path, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (!delete_cached_xyz(path, depth + 1, deleted)) ok = false;
+        } else if (S_ISREG(st.st_mode)) {
+            const char *ext = strrchr(entry->d_name, '.');
+            if (!ext || strcasecmp(ext, ".xyz")) continue;
+            FILE *file = fopen(path, "rb");
+            if (!file) { ok = false; continue; }
+            uint8_t header[8] = {};
+            const bool valid = fread(header, 1, sizeof(header), file) == sizeof(header) &&
+                               !memcmp(header, "XYZ1", 4);
+            fclose(file);
+            /* Only remove our own generated cache format. Never delete an
+               unrelated .xyz file that happens to share the extension. */
+            if (valid) {
+                if (remove(path) == 0) ++deleted;
+                else ok = false;
+            }
+        }
+    }
+    closedir(dir);
+    return ok;
+}
+
 } // namespace
+
+extern "C" int off_delete_image_cache(const char *game_dir, unsigned *deleted) {
+    if (deleted) *deleted = 0;
+    if (!game_dir || !*game_dir) return 0;
+    unsigned count = 0;
+    const bool ok = delete_cached_xyz(game_dir, 0, count);
+    if (deleted) *deleted = count;
+    return ok ? 1 : 0;
+}
 
 extern "C" int off_prepare_image_cache(const char *game_dir,
                                         OffPreprocessProgress progress) {
