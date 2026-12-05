@@ -145,19 +145,18 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
         gfx_mark(SCREEN_BOTTOM);
     }
 
-    auto clear_previous = [&]() {
-        if (previous_w > 0 && previous_h > 0) {
-            gfx_rect(SCREEN_BOTTOM, previous_x, previous_y,
-                     previous_w, previous_h, background);
-            previous_x = previous_y = -1;
-            previous_w = previous_h = 0;
-        }
+    auto clear_previous = [&]() -> bool {
+        if (previous_w <= 0 || previous_h <= 0) return false;
+        gfx_rect(SCREEN_BOTTOM, previous_x, previous_y,
+                 previous_w, previous_h, background);
+        previous_x = previous_y = -1;
+        previous_w = previous_h = 0;
+        return true;
     };
 
     Window_Message *message = Game_Message::GetWindow();
     if (!frame || !message || !message->IsMessagePending()) {
-        clear_previous();
-        gfx_mark(SCREEN_BOTTOM);
+        if (clear_previous()) gfx_mark(SCREEN_BOTTOM);
         return;
     }
 
@@ -169,8 +168,7 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
     if (sy < 0) { height += sy; sy = 0; }
     if (sx >= static_cast<int>(frame_width) ||
         sy >= static_cast<int>(frame_height)) {
-        clear_previous();
-        gfx_mark(SCREEN_BOTTOM);
+        if (clear_previous()) gfx_mark(SCREEN_BOTTOM);
         return;
     }
     if (sx + width > static_cast<int>(frame_width))
@@ -178,8 +176,7 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
     if (sy + height > static_cast<int>(frame_height))
         height = static_cast<int>(frame_height) - sy;
     if (width <= 0 || height <= 0 || width > 320 || height > 240) {
-        clear_previous();
-        gfx_mark(SCREEN_BOTTOM);
+        if (clear_previous()) gfx_mark(SCREEN_BOTTOM);
         return;
     }
 
