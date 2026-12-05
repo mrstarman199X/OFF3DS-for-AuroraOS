@@ -233,13 +233,14 @@ void off_patch_remove_marker(const char *game_dir) {
 
 void off_menu_draw_background(const char *game_dir, const char *section);
 
-void off_purification_begin(const char *game_dir) {
+bool off_purification_begin(const char *game_dir) {
     off_menu_draw_background(game_dir, "PURIFICATION");
     gfx_print(SCREEN_BOTTOM, 18, 76, FONT_BOLD, COLOR_WHITE,
               "PURIFICATION IN PROGRESS");
     gfx_print(SCREEN_BOTTOM, 18, 106, FONT_SMALL, COLOR_GRAY,
               "Please wait...");
-    app_loop();
+    /* Respect HOME/exit before beginning destructive SD-card work. */
+    return app_loop() != 0;
 }
 void off_purification_finish(const char *game_dir, bool success) {
     static int damage_sound = -2;
@@ -707,7 +708,7 @@ extern "C" int off_easyrpg_application_main(void) {
         if (action == 2) {
             if (off_confirm_delete_patch(game_dir)) {
                 unsigned deleted = 0;
-                off_purification_begin(game_dir);
+                if (!off_purification_begin(game_dir)) return 0;
                 const bool ok = off_delete_image_cache(game_dir, &deleted) != 0;
                 /* Even a partial delete invalidates the installed marker. */
                 off_patch_remove_marker(game_dir);
@@ -717,10 +718,10 @@ extern "C" int off_easyrpg_application_main(void) {
             continue;
         }
         if (action == 1) {
+            prep_started_ms = 0;
+            if (!off_purification_begin(game_dir)) return 0;
             /* A failed rebuild must never leave an old marker claiming success. */
             off_patch_remove_marker(game_dir);
-            prep_started_ms = 0;
-            off_purification_begin(game_dir);
             if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
                 prep_banner_end();
                 off_purification_finish(game_dir, false);
