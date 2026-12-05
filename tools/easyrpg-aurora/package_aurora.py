@@ -9,6 +9,7 @@ elf = Path(sys.argv[1])
 out = Path(sys.argv[2])
 objcopy = sys.argv[3]
 icon_source = Path(sys.argv[4])
+game_payload = Path(sys.argv[5])
 payload = out.with_suffix(".payload")
 subprocess.run([objcopy, "-O", "binary", str(elf), str(payload)], check=True)
 data = payload.read_bytes()
@@ -36,5 +37,8 @@ if len(icon) != 2056:
 
 header = struct.pack("<4sIIIIIIII", b"AURC", 36, len(data),
                      0x22000000, 0x22000000, 0, 0, 0, 0)
-out.write_bytes(header + data + icon)
-print(f"Built AuroraOS app: {out} ({out.stat().st_size:,} bytes; OFF AIC1 icon embedded)")
+game = game_payload.read_bytes()
+if game[:8] != b"OFFPKG01":
+    raise SystemExit("Missing or invalid embedded OFF game-data package")
+out.write_bytes(header + data + icon + game)
+print(f"Built full-game AuroraOS app: {out} ({out.stat().st_size:,} bytes; lossless game data: {len(game):,} bytes)")
