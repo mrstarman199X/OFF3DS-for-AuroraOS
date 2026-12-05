@@ -50,7 +50,7 @@ jobs:
           cat > package/BUILD_INFO.txt <<'INFO'
           OFF for AuroraOS - native map-runtime test build
           Install the contents of SD/ to the root of the 3DS SD card.
-          Game data is installed beside OFF.bin in OFF/English.
+          No game data is bundled. Put your complete game folder inside SD/Aurora/Apps/C/OFF/ using any folder name (for example English). It must contain RPG_RT.ldb and RPG_RT.lmt.
           INFO
           (
             cd package
