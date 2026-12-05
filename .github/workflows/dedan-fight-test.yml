@@ -78,9 +78,13 @@ jobs:
           test -s build-off/OFF.bin
           test -s build-off/OFF-Save-Editor.bin
           app_root="package/SD/Aurora/Apps/C"
-          mkdir -p "$app_root"
+          mkdir -p "$app_root/OFF"
           cp build-off/OFF.bin "$app_root/OFF.bin"
           cp build-off/OFF-Save-Editor.bin "$app_root/OFF-Save-Editor.bin"
+          # The patch manager's Pepper Steak loop is an app-side game-folder
+          # asset, so include it even when users merge this ZIP into an
+          # existing OFF folder containing their own game data.
+          cp peppersteak_banner_15s.wav "$app_root/OFF/peppersteak_banner_15s.wav"
           python3 - <<'PY'
           import struct
           from pathlib import Path
