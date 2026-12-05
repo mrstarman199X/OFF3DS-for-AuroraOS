@@ -51,7 +51,7 @@ target_compile_definitions(EasyRPG_Player PRIVATE OFF_AURORA_DEDAN_TEST=1)
 # The stock libretro UI conditionally compiles controller polling/mapping.
 # AuroraOS maps the real 3DS buttons through this existing input path.
 target_compile_definitions(EasyRPG_Player PUBLIC USE_JOYSTICK=1 SUPPORT_JOYSTICK=1)
-target_compile_definitions(easyrpg_libretro PRIVATE USE_JOYSTICK=1 SUPPORT_JOYSTICK=1)
+target_compile_definitions(easyrpg_libretro PRIVATE OFF_AURORA_DEDAN_TEST=1 USE_JOYSTICK=1 SUPPORT_JOYSTICK=1)
 
 set(AURORA_RUNTIME
   app_main.c app_gfx.c app_console.c app_hid.c app_sound.c app_cam.c
