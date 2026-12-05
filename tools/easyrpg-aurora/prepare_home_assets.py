@@ -43,9 +43,8 @@ for candidate in (12, 14, 16, 10, 8, 9, 11, 13, 15, 18, 20, 24, 32):
         pass
 if font is None:
     raise SystemExit("Profont.fon has no usable bitmap strike")
-d = ImageDraw.Draw(frame)
-d.rectangle((0, 0, 160, 29), fill=(0, 0, 0))
-d.text((9, 8), "PREPARING OFF", font=font, fill=(255, 255, 255))
+# Keep the supplied OFF banner artwork completely untouched. In particular,
+# do not paint a title plate over the character portrait at the top edge.
 px = frame.load()
 vals = []
 for y in range(240):
