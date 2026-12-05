@@ -62,6 +62,7 @@ jobs:
           export OFF_AURORA_PREFIX="$GITHUB_WORKSPACE/.off-aurora-prefix"
           export PKG_CONFIG_PATH="$OFF_AURORA_PREFIX/lib/pkgconfig"
           export PKG_CONFIG_LIBDIR="$OFF_AURORA_PREFIX/lib/pkgconfig"
+          python3 tools/easyrpg-aurora/patch_player.py vendor/easyrpg-player
           cmake -S tools/easyrpg-aurora -B build-off -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/tools/easyrpg-aurora/arm-toolchain.cmake" \
             -DCMAKE_PREFIX_PATH="$OFF_AURORA_PREFIX" \
