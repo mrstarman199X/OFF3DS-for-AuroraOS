@@ -74,6 +74,32 @@ if "OffAuroraApplyDedanProfile()" not in text[end:end + 500]:
         "\t\t}\n"
         "#endif"
     ) + text[end:]
+# Use EasyRPG's own frame-skip accumulator on the Old 3DS. Keep the
+# 60 Hz logic/audio updates, but only rasterize and transfer half the frames.
+draw_marker = "void Player::Draw() {"
+draw_start = text.find(draw_marker)
+if draw_start < 0:
+    raise SystemExit("Could not locate Player::Draw()")
+draw_end = text.find("\n}\n", draw_start)
+if draw_end < 0:
+    raise SystemExit("Could not locate end of Player::Draw()")
+draw_end += 3
+old_draw = text[draw_start:draw_end]
+new_draw = """void Player::Draw() {
+\tGraphics::Update();
+
+\tframe_draw_accumulator += frame_draw_percentage;
+\tif (frame_draw_accumulator >= 100) {
+\t\tframe_draw_accumulator -= 100;
+\t\tGraphics::Draw(*DisplayUi->GetDisplaySurface());
+\t\tDisplayUi->UpdateDisplay();
+\t}
+}"""
+if old_draw != new_draw:
+    if "DisplayUi->UpdateDisplay();" not in old_draw or "frame_draw_accumulator" not in old_draw:
+        raise SystemExit("Player::Draw() differs from expected EasyRPG frame-skip implementation")
+    text = text[:draw_start] + new_draw + text[draw_end:]
+
 player.write_text(text, encoding="utf-8")
 
 text = libretro_ui.read_text(encoding="utf-8")
