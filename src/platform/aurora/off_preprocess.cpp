@@ -15,21 +15,25 @@
 
 namespace {
 static bool prepare_one(const char *png_path) {
+    struct PrepareState {
+        uint8_t *pixels;
+        png_bytep *rows;
+        uint8_t *payload;
+        uint8_t *compressed;
+        bool success;
+    };
     char xyz_path[1024];
     char tmp_path[1032];
     struct stat png_stat;
     struct stat xyz_stat;
-    if (snprintf(xyz_path, sizeof(xyz_path), "%s", png_path) >= (int)sizeof(xyz_path))
-        return false;
+    if (!png_path || snprintf(xyz_path, sizeof(xyz_path), "%s", png_path) >=
+        (int)sizeof(xyz_path)) return false;
     char *dot = strrchr(xyz_path, '.');
     if (!dot) return false;
     strcpy(dot, ".xyz");
     if (stat(png_path, &png_stat) != 0) return false;
 
-    /* A cache is reusable only when it is newer than its source and has a
-       structurally valid XYZ header. The temporary-file + rename write below
-       ensures an interrupted conversion cannot leave a half-written cache
-       that passes this check. */
+    /* A current, structurally valid sidecar is already a completed conversion. */
     if (stat(xyz_path, &xyz_stat) == 0 &&
         xyz_stat.st_mtime >= png_stat.st_mtime && xyz_stat.st_size > 8) {
         FILE *cached = fopen(xyz_path, "rb");
@@ -40,26 +44,33 @@ static bool prepare_one(const char *png_path) {
             const unsigned cached_width = header[4] | (unsigned(header[5]) << 8);
             const unsigned cached_height = header[6] | (unsigned(header[7]) << 8);
             if (readable && !memcmp(header, "XYZ1", 4) &&
-                cached_width > 0 && cached_height > 0 &&
-                cached_width <= 65535 && cached_height <= 65535)
+                cached_width > 0 && cached_height > 0)
                 return true;
         }
     }
-    if (snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", xyz_path) >= (int)sizeof(tmp_path))
-        return false;
+    if (snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", xyz_path) >=
+        (int)sizeof(tmp_path)) return false;
 
     FILE *input = fopen(png_path, "rb");
     if (!input) return false;
     png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
     if (!png) { fclose(input); return false; }
     png_infop info = png_create_info_struct(png);
-    if (!info) { png_destroy_read_struct(&png, nullptr, nullptr); fclose(input); return false; }
+    if (!info) {
+        png_destroy_read_struct(&png, nullptr, nullptr);
+        fclose(input);
+        return false;
+    }
 
-    uint8_t *pixels = nullptr;
-    png_bytep *rows = nullptr;
-    uint8_t *payload = nullptr;
-    uint8_t *compressed = nullptr;
-    bool success = false;
+    /* Keep allocations in heap state: libpng uses longjmp for decode errors,
+       and modified automatic pointers are unsafe to inspect after longjmp. */
+    PrepareState *state = (PrepareState *)calloc(1, sizeof(PrepareState));
+    if (!state) {
+        png_destroy_read_struct(&png, &info, nullptr);
+        fclose(input);
+        return false;
+    }
+
     png_uint_32 width = 0, height = 0;
     int depth = 0, color = 0;
     png_colorp palette = nullptr;
@@ -85,9 +96,6 @@ static bool prepare_one(const char *png_path) {
         !palette || palette_count <= 0 || palette_count > 256)
         goto cleanup;
 
-    /* Expand packed 1/2/4-bit palette indices to one byte per pixel. XYZ
-       stores byte indices, so this is lossless and avoids needlessly skipping
-       otherwise-compatible indexed artwork. */
     png_set_packing(png);
     png_set_interlace_handling(png);
     png_read_update_info(png, info);
@@ -95,27 +103,27 @@ static bool prepare_one(const char *png_path) {
 
     pixel_bytes = (size_t)width * (size_t)height;
     payload_bytes = 768u + pixel_bytes;
-    pixels = (uint8_t *)malloc(pixel_bytes);
-    rows = (png_bytep *)malloc((size_t)height * sizeof(png_bytep));
-    payload = (uint8_t *)calloc(payload_bytes, 1);
-    if (!pixels || !rows || !payload) goto cleanup;
+    state->pixels = (uint8_t *)malloc(pixel_bytes);
+    state->rows = (png_bytep *)malloc((size_t)height * sizeof(png_bytep));
+    state->payload = (uint8_t *)calloc(payload_bytes, 1);
+    if (!state->pixels || !state->rows || !state->payload) goto cleanup;
 
     for (png_uint_32 y = 0; y < height; ++y)
-        rows[y] = pixels + (size_t)y * width;
-    png_read_image(png, rows);
+        state->rows[y] = state->pixels + (size_t)y * width;
+    png_read_image(png, state->rows);
     png_read_end(png, info);
 
     for (int i = 0; i < palette_count; ++i) {
-        payload[i * 3] = palette[i].red;
-        payload[i * 3 + 1] = palette[i].green;
-        payload[i * 3 + 2] = palette[i].blue;
+        state->payload[i * 3] = palette[i].red;
+        state->payload[i * 3 + 1] = palette[i].green;
+        state->payload[i * 3 + 2] = palette[i].blue;
     }
-    memcpy(payload + 768, pixels, pixel_bytes);
+    memcpy(state->payload + 768, state->pixels, pixel_bytes);
 
     compressed_size = compressBound((uLong)payload_bytes);
-    compressed = (uint8_t *)malloc((size_t)compressed_size);
-    if (!compressed) goto cleanup;
-    if (compress2(compressed, &compressed_size, payload,
+    state->compressed = (uint8_t *)malloc((size_t)compressed_size);
+    if (!state->compressed) goto cleanup;
+    if (compress2(state->compressed, &compressed_size, state->payload,
                   (uLong)payload_bytes, Z_BEST_SPEED) != Z_OK)
         goto cleanup;
 
@@ -129,20 +137,24 @@ static bool prepare_one(const char *png_path) {
         };
         const bool wrote =
             fwrite(header, 1, sizeof(header), output) == sizeof(header) &&
-            fwrite(compressed, 1, (size_t)compressed_size, output) == (size_t)compressed_size;
+            fwrite(state->compressed, 1, (size_t)compressed_size, output) ==
+                (size_t)compressed_size;
+        const bool flushed = wrote && fflush(output) == 0;
         const bool closed = fclose(output) == 0;
-        if (!wrote || !closed || rename(tmp_path, xyz_path) != 0) {
+        if (!wrote || !flushed || !closed || rename(tmp_path, xyz_path) != 0) {
             remove(tmp_path);
             goto cleanup;
         }
     }
-    success = true;
+    state->success = true;
 
 cleanup:
-    free(compressed);
-    free(payload);
-    free(rows);
-    free(pixels);
+    free(state->compressed);
+    free(state->payload);
+    free(state->rows);
+    free(state->pixels);
+    const bool success = state->success;
+    free(state);
     png_destroy_read_struct(&png, &info, nullptr);
     fclose(input);
     return success;
