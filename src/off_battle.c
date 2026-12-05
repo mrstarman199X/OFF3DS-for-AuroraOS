@@ -324,3 +324,24 @@ const OffBattleTroop *off_battle_troop(const OffBattleDatabase *db, int id) {
         if (db->troops[i].id == id) return &db->troops[i];
     return 0;
 }
+
+const OffBattleActor *off_battle_actor(const OffBattleDatabase *db, int id) {
+    int i; if (!db || id<=0) return 0;
+    for(i=0;i<db->actor_count;i++) if(db->actors[i].id==id) return &db->actors[i];
+    return 0;
+}
+const OffBattleSkill *off_battle_skill(const OffBattleDatabase *db, int id) {
+    int i; if (!db || id<=0) return 0;
+    for(i=0;i<db->skill_count;i++) if(db->skills[i].id==id) return &db->skills[i];
+    return 0;
+}
+const OffBattleItem *off_battle_item(const OffBattleDatabase *db, int id) {
+    int i; if (!db || id<=0) return 0;
+    for(i=0;i<db->item_count;i++) if(db->items[i].id==id) return &db->items[i];
+    return 0;
+}
+const OffBattleState *off_battle_state(const OffBattleDatabase *db, int id) {
+    int i; if (!db || id<=0) return 0;
+    for(i=0;i<db->state_count;i++) if(db->states[i].id==id) return &db->states[i];
+    return 0;
+}
