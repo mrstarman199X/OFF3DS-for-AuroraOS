@@ -50,7 +50,7 @@ function Write-Xyz([string]$Path) {
         [Array]::Copy($raw, 0, $payload, 768, $raw.Length)
 
         $memory = New-Object System.IO.MemoryStream
-        $deflate = New-Object System.IO.Compression.DeflateStream(
+        $deflate = [System.IO.Compression.DeflateStream]::new(
             $memory, [System.IO.Compression.CompressionMode]::Compress, $true)
         try { $deflate.Write($payload, 0, $payload.Length) }
         finally { $deflate.Dispose() }
@@ -66,7 +66,7 @@ function Write-Xyz([string]$Path) {
         }
         $adler = [uint32](($b -band 65535) -shl 16 -bor ($a -band 65535))
         $out = New-Object System.IO.MemoryStream
-        $writer = New-Object System.IO.BinaryWriter($out)
+        $writer = [System.IO.BinaryWriter]::new($out)
         $writer.Write([byte[]](0x58,0x59,0x5A,0x31))
         $writer.Write([uint16]$bmp.Width)
         $writer.Write([uint16]$bmp.Height)
