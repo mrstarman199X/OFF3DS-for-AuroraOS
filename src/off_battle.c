@@ -190,7 +190,7 @@ static int parse_actor_records(const unsigned char *b, size_t at, size_t end,
                 case 0x01: field_string(b,value,len,a->name,sizeof(a->name)); break;
                 case 0x03: field_string(b,value,len,a->character,sizeof(a->character)); break;
                 case 0x07: field_int(b,value,len,&a->initial_level); break;
-                case 0x08: field_int(b,value,len,&a->final_level); break;
+                case 0x08: field_int(b,value,len,&a->final_level); break;\n                case 0x1f: {\n                    int stat,level;\n                    if (len >= 6u*99u*2u) {\n                        for(stat=0;stat<6;stat++) for(level=0;level<99;level++) {\n                            size_t off=value+((size_t)stat*99u+(size_t)level)*2u;\n                            a->parameters[stat][level]=(int16_t)(b[off]|((uint16_t)b[off+1]<<8));\n                        }\n                    }\n                    break;\n                }
                 default: break;
             }
         }
