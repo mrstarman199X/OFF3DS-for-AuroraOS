@@ -1,46 +1,60 @@
-/* OFF for AuroraOS - native game runtime entry point. */
+/* OFF AuroraOS application entry and game-directory discovery. */
 #include <aurora_app.h>
 #include <stdio.h>
 #include <string.h>
 #include <dirent.h>
 
-extern int off_engine_run(const char *game_dir);
+#ifdef __cplusplus
+extern "C" {
+#endif
+int off_easyrpg_application_main(void);
+int off_find_game_directory(char *out, size_t cap);
+#ifdef __cplusplus
+}
+#endif
 
-static int valid_game(const char *p) {
-    char f[640]; FILE *x;
-    snprintf(f,sizeof(f),"%s/RPG_RT.ldb",p); x=fopen(f,"rb"); if(!x)return 0; fclose(x);
-    snprintf(f,sizeof(f),"%s/RPG_RT.lmt",p); x=fopen(f,"rb"); if(!x)return 0; fclose(x);
+static int valid_game(const char *path) {
+    char file[640];
+    FILE *fp;
+    snprintf(file, sizeof(file), "%s/RPG_RT.ldb", path);
+    fp = fopen(file, "rb");
+    if (!fp) return 0;
+    fclose(fp);
+    snprintf(file, sizeof(file), "%s/RPG_RT.lmt", path);
+    fp = fopen(file, "rb");
+    if (!fp) return 0;
+    fclose(fp);
     return 1;
 }
-static int find_game(const char *base,char *out,size_t cap) {
-    DIR *d=opendir(base); struct dirent *e; char p[640];
-    if(!d)return 0;
-    while((e=readdir(d))!=NULL) {
-        if(e->d_name[0]=='.')continue;
-        snprintf(p,sizeof(p),"%s/%s",base,e->d_name);
-        if(valid_game(p)){snprintf(out,cap,"%s",p);closedir(d);return 1;}
+
+int off_find_game_directory(char *out, size_t cap) {
+    const char *base = app_dir();
+    DIR *dir;
+    struct dirent *entry;
+    char candidate[640];
+
+    if (!base || !out || cap == 0) return 0;
+    dir = opendir(base);
+    if (dir) {
+        while ((entry = readdir(dir)) != NULL) {
+            if (entry->d_name[0] == '.') continue;
+            if (snprintf(candidate, sizeof(candidate), "%s/%s",
+                         base, entry->d_name) >= (int)sizeof(candidate)) continue;
+            if (valid_game(candidate)) {
+                snprintf(out, cap, "%s", candidate);
+                closedir(dir);
+                return 1;
+            }
+        }
+        closedir(dir);
     }
-    closedir(d);
-    if(valid_game(base)){snprintf(out,cap,"%s",base);return 1;}
+    if (valid_game(base)) {
+        snprintf(out, cap, "%s", base);
+        return 1;
+    }
     return 0;
 }
+
 int main(void) {
-    char game[640];
-    while(app_loop()) {
-        gfx_clear(SCREEN_TOP,RGB(9,10,13)); gfx_clear(SCREEN_BOTTOM,RGB(9,10,13));
-        gfx_print(SCREEN_TOP,16,18,FONT_TITLE,COLOR_WHITE,"OFF");
-        gfx_print(SCREEN_TOP,16,54,FONT_REGULAR,COLOR_WHITE,"AuroraOS native runtime");
-        if(find_game(app_dir(),game,sizeof(game))) {
-            gfx_print(SCREEN_BOTTOM,16,24,FONT_REGULAR,COLOR_WHITE,"OFF game data detected");
-            gfx_print(SCREEN_BOTTOM,16,58,FONT_SMALL,COLOR_GRAY,"A: enter map runtime");
-            gfx_print(SCREEN_BOTTOM,16,90,FONT_SMALL,COLOR_GRAY,"START: exit");
-            if(hid_keys_down()&KEY_A) { off_engine_run(game); }
-        } else {
-            gfx_print(SCREEN_BOTTOM,16,24,FONT_REGULAR,COLOR_WHITE,"Game data not found");
-            gfx_print(SCREEN_BOTTOM,16,58,FONT_SMALL,COLOR_GRAY,"Place a game folder beside OFF.bin");
-            gfx_print(SCREEN_BOTTOM,16,78,FONT_SMALL,COLOR_GRAY,"It must contain RPG_RT.ldb and .lmt");
-        }
-        if(hid_keys_down()&KEY_START) break;
-    }
-    return 0;
+    return off_easyrpg_application_main();
 }

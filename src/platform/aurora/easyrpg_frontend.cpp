@@ -1,0 +1,316 @@
+/*
+ * OFF for AuroraOS: EasyRPG Player's libretro frontend bound to AuroraOS.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include <aurora_app.h>
+#include "libretro.h"
+#include "game_actor.h"
+#include "game_actors.h"
+#include "game_battle.h"
+#include "game_party.h"
+#include "lcf_data.h"
+#include "main_data.h"
+#include "player.h"
+#include <lcf/reader_util.h>
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <initializer_list>
+
+extern "C" int off_find_game_directory(char *out, size_t cap);
+
+namespace {
+bool exit_requested = false;
+bool core_loaded = false;
+uint32_t current_keys = 0;
+retro_frame_time_callback_t frame_time_callback = nullptr;
+const char *system_path = nullptr;
+const char *save_path = nullptr;
+
+uint32_t key_mask(unsigned id) {
+    switch (id) {
+        case RETRO_DEVICE_ID_JOYPAD_UP: return KEY_UP;
+        case RETRO_DEVICE_ID_JOYPAD_DOWN: return KEY_DOWN;
+        case RETRO_DEVICE_ID_JOYPAD_LEFT: return KEY_LEFT;
+        case RETRO_DEVICE_ID_JOYPAD_RIGHT: return KEY_RIGHT;
+        case RETRO_DEVICE_ID_JOYPAD_A: return KEY_A;
+        case RETRO_DEVICE_ID_JOYPAD_B: return KEY_B;
+        case RETRO_DEVICE_ID_JOYPAD_X: return KEY_X;
+        case RETRO_DEVICE_ID_JOYPAD_Y: return KEY_Y;
+        case RETRO_DEVICE_ID_JOYPAD_START: return KEY_START;
+        case RETRO_DEVICE_ID_JOYPAD_SELECT: return KEY_SELECT;
+        case RETRO_DEVICE_ID_JOYPAD_L: return KEY_L;
+        case RETRO_DEVICE_ID_JOYPAD_R: return KEY_R;
+        default: return 0;
+    }
+}
+
+void RETRO_CALLCONV input_poll() {
+    current_keys = hid_keys_held();
+}
+
+int16_t RETRO_CALLCONV input_state(unsigned, unsigned device,
+                                   unsigned index, unsigned id) {
+    if (device != RETRO_DEVICE_JOYPAD || index != 0) return 0;
+    const uint32_t mask = key_mask(id);
+    return mask && (current_keys & mask) ? 1 : 0;
+}
+
+void RETRO_CALLCONV log_printf(enum retro_log_level, const char *, ...) {
+    /* No formatted console is available in the AuroraOS app ABI. */
+}
+
+bool RETRO_CALLCONV environment(unsigned command, void *data) {
+    switch (command) {
+        case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+            return data && *static_cast<enum retro_pixel_format *>(data) ==
+                           RETRO_PIXEL_FORMAT_XRGB8888;
+        case RETRO_ENVIRONMENT_SET_GEOMETRY:
+        case RETRO_ENVIRONMENT_SET_VARIABLES:
+        case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+        case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
+            return true;
+        case RETRO_ENVIRONMENT_GET_VARIABLE: {
+            auto *variable = static_cast<retro_variable *>(data);
+            if (!variable) return false;
+            static const char disabled[] = "Disabled";
+            variable->value = disabled;
+            return true;
+        }
+        case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: {
+            auto *log = static_cast<retro_log_callback *>(data);
+            if (!log) return false;
+            log->log = log_printf;
+            return true;
+        }
+        case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK: {
+            auto *callback = static_cast<retro_frame_time_callback *>(data);
+            if (!callback) return false;
+            frame_time_callback = callback->callback;
+            return true;
+        }
+        case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+            if (data) *static_cast<const char **>(data) = system_path;
+            return data != nullptr;
+        case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+            if (data) *static_cast<const char **>(data) = save_path;
+            return data != nullptr;
+        case RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK:
+            /* PCM output is connected separately; do not claim audio support. */
+            return false;
+        case RETRO_ENVIRONMENT_GET_VFS_INTERFACE:
+            /* Use EasyRPG's native stdio filesystem, backed by AuroraOS SD I/O. */
+            return false;
+        case RETRO_ENVIRONMENT_SHUTDOWN:
+            exit_requested = true;
+            return true;
+        case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+            if (data) *static_cast<bool *>(data) = false;
+            return data != nullptr;
+        default:
+            return false;
+    }
+}
+
+void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
+                                  unsigned height, size_t pitch) {
+    gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
+    if (!data || !width || !height) return;
+
+    /* Keep 320x240 RPG Maker output pixel-perfect and centered on 400x240. */
+    float sx = 320.0f / static_cast<float>(width);
+    float sy = 240.0f / static_cast<float>(height);
+    float scale = std::min(sx, sy);
+    int draw_w = static_cast<int>(width * scale);
+    int draw_h = static_cast<int>(height * scale);
+    int left = (400 - draw_w) / 2;
+    int top = (240 - draw_h) / 2;
+    uint8_t *fb = gfx_framebuffer(SCREEN_TOP);
+    if (!fb) return;
+
+    const auto *bytes = static_cast<const uint8_t *>(data);
+    for (int y = 0; y < draw_h; ++y) {
+        unsigned src_y = static_cast<unsigned>(
+            (static_cast<uint64_t>(y) * height) / draw_h);
+        const uint32_t *row =
+            reinterpret_cast<const uint32_t *>(bytes + src_y * pitch);
+        for (int x = 0; x < draw_w; ++x) {
+            unsigned src_x = static_cast<unsigned>(
+                (static_cast<uint64_t>(x) * width) / draw_w);
+            uint32_t pixel = row[src_x]; /* XRGB8888, little-endian B,G,R,X */
+            int dx = left + x;
+            int dy = top + y;
+            size_t at = (static_cast<size_t>(dx) * 240u +
+                         static_cast<size_t>(239 - dy)) * 3u;
+            fb[at + 0] = static_cast<uint8_t>(pixel & 0xffu);
+            fb[at + 1] = static_cast<uint8_t>((pixel >> 8) & 0xffu);
+            fb[at + 2] = static_cast<uint8_t>((pixel >> 16) & 0xffu);
+        }
+    }
+    gfx_mark(SCREEN_TOP);
+}
+
+std::string canonical_name(const std::string &name) {
+    std::string out;
+    out.reserve(name.size());
+    for (unsigned char c : name) {
+        if (std::isalnum(c)) out.push_back(static_cast<char>(std::tolower(c)));
+    }
+    return out;
+}
+
+int find_dedan_troop() {
+    for (size_t i = 1; i < lcf::Data::troops.size(); ++i) {
+        auto *troop = lcf::ReaderUtil::GetElement(lcf::Data::troops,
+                                                  static_cast<int>(i));
+        if (!troop) continue;
+        if (canonical_name(troop->name) == "dedan") return static_cast<int>(i);
+        for (const auto &member : troop->members) {
+            auto *enemy = lcf::ReaderUtil::GetElement(lcf::Data::enemies,
+                                                       member.enemy_id);
+            if (enemy && canonical_name(enemy->name) == "dedan")
+                return static_cast<int>(i);
+        }
+    }
+    return 0;
+}
+
+void draw_bottom_status() {
+    gfx_clear(SCREEN_BOTTOM, RGB(12, 12, 18));
+    gfx_print(SCREEN_BOTTOM, 10, 8, FONT_TITLE, COLOR_WHITE, "OFF");
+    gfx_print(SCREEN_BOTTOM, 10, 34, FONT_SMALL, COLOR_GRAY,
+              "DEDAN BATTLE TEST");
+
+    if (!Main_Data::game_party) {
+        gfx_print(SCREEN_BOTTOM, 10, 78, FONT_REGULAR, COLOR_WHITE,
+                  "Loading battle...");
+        return;
+    }
+
+    const auto &actors = Main_Data::game_party->GetActors();
+    int y = 66;
+    int actor_index = 0;
+    for (const auto &actor_ref : actors) {
+        const Game_Actor *actor = actor_ref.get();
+        if (!actor) continue;
+        const char *name = actor_index == 0 ? "THE BATTER" : "ADD-ON ALPHA";
+        char line[96];
+        std::snprintf(line, sizeof(line), "LV %d  HP %d/%d  MP %d/%d",
+                      actor->GetLevel(), actor->GetHp(), actor->GetMaxHp(),
+                      actor->GetSp(), actor->GetMaxSp());
+        gfx_print(SCREEN_BOTTOM, 10, y, FONT_SMALL, COLOR_WHITE, name);
+        gfx_print(SCREEN_BOTTOM, 10, y + 18, FONT_SMALL, COLOR_GRAY, line);
+        y += 76;
+        ++actor_index;
+        if (y > 220) break;
+    }
+}
+} // namespace
+
+/* Called by the EasyRPG Player patch immediately after normal battle-test
+   party creation. Actor and item IDs are resolved from the original LDB. */
+bool OffAuroraApplyDedanProfile() {
+    if (!Main_Data::game_party || !Main_Data::game_actors) return false;
+
+    int batter_id = 0, alpha_id = 0;
+    int luck_ticket_id = 0, silver_flesh_id = 0, joker_id = 0;
+
+    for (size_t i = 1; i < lcf::Data::actors.size(); ++i) {
+        auto *actor = lcf::ReaderUtil::GetElement(lcf::Data::actors,
+                                                   static_cast<int>(i));
+        if (!actor) continue;
+        const auto name = canonical_name(actor->name);
+        if (name == "thebatter" || name == "batter") batter_id = static_cast<int>(i);
+        if (name == "addonalpha") alpha_id = static_cast<int>(i);
+    }
+    for (size_t i = 1; i < lcf::Data::items.size(); ++i) {
+        auto *item = lcf::ReaderUtil::GetElement(lcf::Data::items,
+                                                  static_cast<int>(i));
+        if (!item) continue;
+        const auto name = canonical_name(item->name);
+        if (name == "luckticket") luck_ticket_id = static_cast<int>(i);
+        if (name == "silverflesh") silver_flesh_id = static_cast<int>(i);
+        if (name == "joker") joker_id = static_cast<int>(i);
+    }
+    if (!batter_id || !alpha_id || !luck_ticket_id ||
+        !silver_flesh_id || !joker_id) return false;
+
+    Main_Data::game_party->Clear();
+    Main_Data::game_party->AddActor(batter_id);
+    Main_Data::game_party->AddActor(alpha_id);
+    for (int id : {batter_id, alpha_id}) {
+        Game_Actor *actor = Main_Data::game_actors->GetActor(id);
+        if (!actor) return false;
+        actor->ChangeLevel(7, nullptr);
+        actor->SetHp(actor->GetMaxHp());
+        actor->SetSp(actor->GetMaxSp());
+    }
+    Main_Data::game_party->AddItem(luck_ticket_id, 5);
+    Main_Data::game_party->AddItem(silver_flesh_id, 5);
+    Main_Data::game_party->AddItem(joker_id, 5);
+    return true;
+}
+
+extern "C" int off_easyrpg_application_main(void) {
+    char game_dir[640] = {};
+    if (!off_find_game_directory(game_dir, sizeof(game_dir))) {
+        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
+        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
+        gfx_print(SCREEN_TOP, 16, 20, FONT_TITLE, COLOR_WHITE, "OFF");
+        gfx_print(SCREEN_BOTTOM, 10, 28, FONT_REGULAR, COLOR_WHITE,
+                  "Game data not found");
+        gfx_print(SCREEN_BOTTOM, 10, 58, FONT_SMALL, COLOR_GRAY,
+                  "Place RPG_RT.ldb and RPG_RT.lmt");
+        while (app_loop() && !(hid_keys_down() & KEY_START)) {}
+        return 1;
+    }
+
+    system_path = app_dir();
+    save_path = game_dir;
+
+    retro_set_environment(environment);
+    retro_set_video_refresh(video_refresh);
+    retro_set_audio_sample(nullptr);
+    retro_set_audio_sample_batch(nullptr);
+    retro_set_input_poll(input_poll);
+    retro_set_input_state(input_state);
+    retro_init();
+
+    retro_game_info info = {};
+    info.path = game_dir;
+    if (!retro_load_game(&info)) {
+        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
+        gfx_print(SCREEN_BOTTOM, 10, 30, FONT_REGULAR, COLOR_WHITE,
+                  "EasyRPG could not load OFF");
+        while (app_loop() && !(hid_keys_down() & KEY_START)) {}
+        retro_deinit();
+        return 2;
+    }
+    core_loaded = true;
+
+    Player::LoadDatabase();
+    const int troop_id = find_dedan_troop();
+    if (!troop_id) {
+        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
+        gfx_print(SCREEN_BOTTOM, 10, 30, FONT_REGULAR, COLOR_WHITE,
+                  "Dedan troop not found in RPG_RT.ldb");
+        retro_unload_game();
+        retro_deinit();
+        return 3;
+    }
+    Game_Battle::battle_test.enabled = true;
+    Game_Battle::battle_test.troop_id = troop_id;
+
+    while (app_loop() && !exit_requested) {
+        if (frame_time_callback) frame_time_callback(16667);
+        retro_run();
+        draw_bottom_status();
+    }
+
+    if (core_loaded) retro_unload_game();
+    retro_deinit();
+    return 0;
+}
