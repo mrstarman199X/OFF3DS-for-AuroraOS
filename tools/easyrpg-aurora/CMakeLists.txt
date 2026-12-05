@@ -72,7 +72,8 @@ target_include_directories(OFF_Aurora PRIVATE
   "${AURORA_SDK}/include"
   "${AURORA_ROOT}/include"
   "${AURORA_SDK}/runtime"
-  "${AURORA_ROOT}/lib/bearssl/inc")
+  "${AURORA_ROOT}/lib/bearssl/inc"
+  "${AURORA_ROOT}/lib/bearssl/src")
 target_compile_options(OFF_Aurora PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-ffunction-sections>
   $<$<COMPILE_LANGUAGE:C>:-fdata-sections>
