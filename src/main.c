@@ -34,7 +34,6 @@ static int find_game(const char *base, char *out, size_t cap) {
     }
     closedir(d);
     if (valid_game(base)) { snprintf(out, cap, "%s", base); return 1; }
-    if (title) gfx_image_free(title);
     return 0;
 }
 
@@ -141,5 +140,6 @@ int main(void) {
             if (keys & KEY_START) break;
         }
     }
+    if (title) gfx_image_free(title);
     return 0;
 }
