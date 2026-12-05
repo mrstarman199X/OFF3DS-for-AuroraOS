@@ -108,7 +108,7 @@ def convert(source: Path, destination: Path) -> list[Path]:
         raise SystemExit(f"OFF runner supports up to 32 translations; found {len(copied)}")
     index_path = destination / "OFF_TRANSLATIONS.idx"
     index_path.write_text(
-        "".join((p.as_posix() if p.parts else ".") + "\\n" for p in copied),
+        "".join((p.as_posix() if p.parts else ".") + "\n" for p in copied),
         encoding="utf-8",
     )
     if len(index_path.read_text(encoding="utf-8").splitlines()) != len(copied):
