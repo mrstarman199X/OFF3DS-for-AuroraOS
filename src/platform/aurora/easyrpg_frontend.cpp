@@ -273,8 +273,9 @@ void off_menu_draw_background(const char *game_dir, const char *section) {
     if (off_menu_backdrop)
         gfx_image_scaled(SCREEN_BOTTOM, off_menu_backdrop, 0, 0, 320, 240);
     /* OFF's stark black-and-white menu treatment, with a restrained red rule. */
-    gfx_rect(SCREEN_BOTTOM, 8, 8, 304, 224, RGB(0, 0, 0));
+    gfx_rect(SCREEN_BOTTOM, 8, 8, 304, 30, RGB(0, 0, 0));
     gfx_rect(SCREEN_BOTTOM, 8, 8, 304, 2, RGB(170, 24, 24));
+    gfx_rect(SCREEN_BOTTOM, 8, 200, 304, 32, RGB(0, 0, 0));
     gfx_print(SCREEN_BOTTOM, 18, 20, FONT_BOLD, COLOR_WHITE, "%s", section);
 }
 
