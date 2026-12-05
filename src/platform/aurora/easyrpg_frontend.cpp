@@ -142,9 +142,6 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
     Window_Message *message = Game_Message::GetWindow();
     const bool dialogue = frame && message && message->IsMessagePending();
 
-    gfx_clear(SCREEN_BOTTOM, ink);
-    gfx_rect_outline(SCREEN_BOTTOM, 3, 3, 314, 234, 2, edge);
-
     if (dialogue) {
         /* Render the actual EasyRPG window object a second time on the
            touchscreen. Window::Draw stretches only the window background,
@@ -216,6 +213,9 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
         (void)pitch;
         return;
     }
+
+    gfx_clear(SCREEN_BOTTOM, ink);
+    gfx_rect_outline(SCREEN_BOTTOM, 3, 3, 314, 234, 2, edge);
 
     /* Outside dialogue, use a dark OFF-like status screen. The party list and
        live values come from the active RPG Maker party, never a test party. */
