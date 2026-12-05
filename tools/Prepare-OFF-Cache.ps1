@@ -23,13 +23,13 @@ function Write-Xyz([string]$Path) {
         $data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly,
                               [System.Drawing.Imaging.PixelFormat]::Format8bppIndexed)
         try {
+            if ($data.Stride -le 0) { return $false }
             $w = $bmp.Width
             $h = $bmp.Height
             $raw = New-Object byte[] ($w * $h)
-            $row = New-Object byte[] ([Math]::Abs($data.Stride))
+            $row = New-Object byte[] $data.Stride
             for ($y = 0; $y -lt $h; $y++) {
-                $sourceY = if ($data.Stride -ge 0) { $y } else { $h - 1 - $y }
-                $ptr = [IntPtr]::Add($data.Scan0, $sourceY * [Math]::Abs($data.Stride))
+                $ptr = [IntPtr]::Add($data.Scan0, $y * $data.Stride)
                 [Runtime.InteropServices.Marshal]::Copy($ptr, $row, 0, $row.Length)
                 [Array]::Copy($row, 0, $raw, $y * $w, $w)
             }
