@@ -61,6 +61,13 @@ PC
 
 # Pixman has no required runtime services; build the generic ARM path only.
 clone_checkout X11Libre/mirror.fdo.pixman b88b92e512a33a222e08352e87ff90a57d33c7b5 /tmp/off-pixman
+# Pixman's bilinear pad helper must use the same fixed-width type as its
+# out-parameters. On ARM EABI int32_t is typedef'd to long, not int.
+sed -i \
+  -e 's/int width1 = \*width, left_pad1, right_pad1;/int32_t width1 = *width, left_pad1, right_pad1;/' \
+  -e 's/int width2 = \*width, left_pad2, right_pad2;/int32_t width2 = *width, left_pad2, right_pad2;/' \
+  /tmp/off-pixman/pixman/pixman-inlines.h
+grep -q 'int32_t width1 = \*width' /tmp/off-pixman/pixman/pixman-inlines.h
 cat > /tmp/off-pixman-cross.ini <<CROSS
 [binaries]
 c = 'arm-none-eabi-gcc'
