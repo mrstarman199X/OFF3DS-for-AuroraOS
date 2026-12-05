@@ -75,7 +75,10 @@ static void parse_event_pages(const unsigned char *b, size_t start, size_t end, 
                 parse_event_commands(b,q,field_end,m);
             q=field_end;
         }
+        }
     }
+    stop_bgm();
+    return 0;
 }
 
 static int load_map(const char *path, OffMap *m) {
@@ -185,6 +188,156 @@ static int load_start_position(const char *game_dir, int *map_id, int *px, int *
     }
     free(b);
     return *map_id>0;
+}
+
+
+typedef struct {
+    int id, parent, mode;
+    char name[128];
+} OffMapBgm;
+
+static int current_bgm_handle = -1;
+static char current_bgm_name[128];
+
+static void stop_bgm(void) {
+    if (app_from_home() && snd_available()) {
+        snd_stop_music();
+        snd_unload_all();
+    }
+    current_bgm_handle = -1;
+    current_bgm_name[0] = 0;
+}
+
+static void play_bgm(const char *game_dir, const char *name, int volume) {
+    char path[900];
+    int handle;
+    if (!name || !name[0]) return;
+    if (!strcmp(name, "(OFF)") || !strcmp(name, "OFF")) {
+        stop_bgm();
+        return;
+    }
+    if (!app_from_home() || !snd_available()) return;
+    if (volume < 0) volume = 0;
+    if (volume > 100) volume = 100;
+    if (current_bgm_handle >= 0 && !strcmp(current_bgm_name, name)) {
+        snd_music_volume(current_bgm_handle, volume);
+        return;
+    }
+    snprintf(path, sizeof(path), "%s/Music/%s.wav", game_dir, name);
+    snd_stop_music();
+    snd_unload_all();
+    handle = snd_load(path);
+    current_bgm_handle = handle;
+    current_bgm_name[0] = 0;
+    if (handle >= 0) {
+        snprintf(current_bgm_name, sizeof(current_bgm_name), "%s", name);
+        snd_music_volume(handle, volume);
+    }
+}
+
+static int find_map_bgm(const char *game_dir, int wanted, char *name,
+                        size_t capacity, int *mode_out) {
+    char path[640];
+    FILE *f;
+    long size;
+    unsigned char *b;
+    size_t at = 11;
+    uint32_t count, n;
+    OffMapBgm *maps;
+    int found = 0;
+
+    if (mode_out) *mode_out = 0;
+    if (!name || !capacity || wanted < 0) return 0;
+    name[0] = 0;
+    snprintf(path, sizeof(path), "%s/RPG_RT.lmt", game_dir);
+    f = fopen(path, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    size = ftell(f);
+    rewind(f);
+    if (size < 16 || size > 8 * 1024 * 1024) { fclose(f); return 0; }
+    b = (unsigned char *)malloc((size_t)size);
+    if (!b) { fclose(f); return 0; }
+    if (fread(b, 1, (size_t)size, f) != (size_t)size) {
+        fclose(f); free(b); return 0;
+    }
+    fclose(f);
+    if (b[0] != 10 || memcmp(b + 1, "LcfMapTree", 10) != 0 ||
+        !read_var(b, (size_t)size, &at, &count) || count > 2048) {
+        free(b); return 0;
+    }
+    maps = (OffMapBgm *)calloc(count ? count : 1, sizeof(*maps));
+    if (!maps) { free(b); return 0; }
+
+    for (n = 0; n < count; n++) {
+        uint32_t record;
+        OffMapBgm *meta = &maps[n];
+        if (!read_var(b, (size_t)size, &at, &record)) break;
+        meta->id = (int)record;
+        while (at < (size_t)size) {
+            uint32_t id, len, value = 0;
+            size_t end, q;
+            if (!read_var(b, (size_t)size, &at, &id)) { at = (size_t)size; break; }
+            if (id == 0) break;
+            if (!read_var(b, (size_t)size, &at, &len) || len > (size_t)size - at) {
+                at = (size_t)size; break;
+            }
+            end = at + len;
+            q = at;
+            if (id == 2 && len && read_var(b, end, &q, &value))
+                meta->parent = (int)value;
+            else if (id == 11 && len && read_var(b, end, &q, &value))
+                meta->mode = (int)value;
+            else if (id == 12 && len) {
+                while (q < end) {
+                    uint32_t sub, sublen;
+                    if (!read_var(b, end, &q, &sub)) break;
+                    if (sub == 0) break;
+                    if (!read_var(b, end, &q, &sublen) || sublen > end - q) break;
+                    if (sub == 1) {
+                        size_t take = sublen < sizeof(meta->name) - 1
+                                          ? sublen : sizeof(meta->name) - 1;
+                        memcpy(meta->name, b + q, take);
+                        meta->name[take] = 0;
+                    }
+                    q += sublen;
+                }
+            }
+            at = end;
+        }
+    }
+
+    {
+        int current = wanted;
+        for (int depth = 0; depth < 16; depth++) {
+            OffMapBgm *meta = 0;
+            for (n = 0; n < count; n++)
+                if (maps[n].id == current) { meta = &maps[n]; break; }
+            if (!meta) break;
+            if (mode_out) *mode_out = meta->mode;
+            if (meta->mode == 1) break; /* Leave music to event commands. */
+            if (meta->mode == 2) {
+                if (meta->name[0] && strlen(meta->name) < capacity) {
+                    strcpy(name, meta->name);
+                    found = 1;
+                }
+                break;
+            }
+            if (meta->mode != 0 || meta->parent == current || current == 0) break;
+            current = meta->parent;
+        }
+    }
+    free(maps);
+    free(b);
+    return found;
+}
+
+static void play_map_bgm(const char *game_dir, int map_id) {
+    char name[128];
+    int mode = 0;
+    if (find_map_bgm(game_dir, map_id, name, sizeof(name), &mode))
+        play_bgm(game_dir, name, 100);
+    /* Mode 1 deliberately leaves the current event-controlled music alone. */
 }
 
 static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t cap) {
@@ -387,6 +540,11 @@ static int run_opening_sequence(const char *game_dir, const OffMap *m, int *map_
             if(i+1>=m->command_count || m->commands[i+1].code!=20110) {
                 show_game_message(message); message[0]=0;
             }
+        } else if(c->code==11510) {
+            int volume = c->param_count > 1 ? c->params[1] : 100;
+            play_bgm(game_dir, c->text, volume);
+        } else if(c->code==11520) {
+            stop_bgm();
         } else if(c->code==11110) {
             char path[800]; GfxImage *pic=0;
             if(message[0]) { show_game_message(message); message[0]=0; }
@@ -451,14 +609,20 @@ int off_engine_run(const char *game_dir) {
     char path[640], chipname[256], chip_path[900]; OffMap map={0}; GfxImage *chip=0;
     int cx=0,cy=0,map_id=1,player_x=10,player_y=7,intro_done=0;
     load_start_position(game_dir,&map_id,&player_x,&player_y);
-    for (;;) {
+    {
+        int last_bgm_map = -1;
+        for (;;) {
+        if (last_bgm_map != map_id) {
+            play_map_bgm(game_dir, map_id);
+            last_bgm_map = map_id;
+        }
         snprintf(path,sizeof(path),"%s/Map%04d.lmu",game_dir,map_id);
         if (!load_map(path,&map)) {
             gfx_clear(SCREEN_TOP,RGB(12,12,16)); gfx_clear(SCREEN_BOTTOM,RGB(12,12,16));
             gfx_print(SCREEN_TOP,12,16,FONT_TITLE,COLOR_WHITE,"OFF - Map load failed");
             gfx_print(SCREEN_TOP,12,52,FONT_SMALL,COLOR_WHITE,"Could not decode %s",path);
             gfx_print(SCREEN_BOTTOM,12,16,FONT_REGULAR,COLOR_WHITE,"A: retry   B: return");
-            while(app_loop()) { uint32_t k=hid_keys_down(); if(k&KEY_B) return 0; if(k&KEY_A) break; }
+            while(app_loop()) { uint32_t k=hid_keys_down(); if(k&KEY_B) { stop_bgm(); return 0; } if(k&KEY_A) break; }
             continue;
         }
         if(chip) { gfx_image_free(chip); chip=0; }
@@ -490,7 +654,7 @@ int off_engine_run(const char *game_dir) {
         if(cy>map.height-15)cy=map.height>15?map.height-15:0;
         while(app_loop()) {
             uint32_t k=hid_keys_down();
-            if(k&KEY_B) { if(chip)gfx_image_free(chip); map_free(&map); return 0; }
+            if(k&KEY_B) { if(chip)gfx_image_free(chip); map_free(&map); stop_bgm(); return 0; }
             if(k&KEY_RIGHT) player_x++;
             if(k&KEY_LEFT) player_x--;
             if(k&KEY_DOWN) player_y++;
