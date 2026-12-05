@@ -19,6 +19,8 @@ set(PLAYER_BUILD_EXECUTABLE OFF CACHE BOOL "" FORCE)
 set(PLAYER_BUILD_LIBLCF ON CACHE BOOL "" FORCE)
 set(PLAYER_AUDIO_BACKEND "OFF" CACHE STRING "" FORCE)
 set(PLAYER_WITH_FREETYPE OFF CACHE BOOL "" FORCE)
+set(PLAYER_WITH_BAEKMUK OFF CACHE BOOL "" FORCE)
+set(PLAYER_WITH_WQY OFF CACHE BOOL "" FORCE)
 set(PLAYER_WITH_HARFBUZZ OFF CACHE BOOL "" FORCE)
 set(PLAYER_WITH_LHASA OFF CACHE BOOL "" FORCE)
 set(PLAYER_WITH_NLOHMANN_JSON OFF CACHE BOOL "" FORCE)
@@ -34,6 +36,11 @@ set(LIBLCF_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 set(LIBLCF_UPDATE_MIMEDB OFF CACHE BOOL "" FORCE)
 
 add_subdirectory("${OFF_ROOT}/vendor/easyrpg-player" "${CMAKE_BINARY_DIR}/easyrpg-player")
+
+# libretro-common's optional POSIX priority scheduling API is not present in
+# devkitARM newlib. The core does not need priority-based worker threads on
+# the single-core ARM9, so use its portable pthread_create path.
+target_compile_definitions(retro_common PRIVATE SWITCH=1)
 
 target_sources(EasyRPG_Player PRIVATE
   "${OFF_ROOT}/src/platform/aurora/easyrpg_frontend.cpp")
