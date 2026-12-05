@@ -205,7 +205,7 @@ bool off_patch_is_installed(const char *game_dir) {
     const size_t bytes = std::fread(marker, 1, sizeof(marker) - 1, f);
     const bool read_ok = !std::ferror(f);
     const bool close_ok = std::fclose(f) == 0;
-    return read_ok && close_ok && bytes >= 22 &&
+    return read_ok && close_ok && bytes >= 25 &&
            std::memcmp(marker, "OFF image patch installed", 25) == 0;
 }
 bool off_patch_write_marker(const char *game_dir) {
@@ -214,7 +214,7 @@ bool off_patch_write_marker(const char *game_dir) {
     const std::string temporary = path + ".tmp";
     FILE *f = std::fopen(temporary.c_str(), "wb");
     if (!f) return false;
-    const char marker[] = "OFF image patch installed\\n";
+    const char marker[] = "OFF image patch installed\n";
     const bool wrote = std::fwrite(marker, 1, sizeof(marker) - 1, f) == sizeof(marker) - 1;
     const bool flushed = wrote && std::fflush(f) == 0;
     const bool closed = std::fclose(f) == 0;
@@ -230,6 +230,8 @@ void off_patch_remove_marker(const char *game_dir) {
     std::remove(path.c_str());
     std::remove((path + ".tmp").c_str());
 }
+
+void off_menu_draw_background(const char *game_dir, const char *section);
 
 void off_purification_begin(const char *game_dir) {
     off_menu_draw_background(game_dir, "PURIFICATION");
