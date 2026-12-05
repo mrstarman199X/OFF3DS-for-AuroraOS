@@ -216,6 +216,11 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
        cards read as dialogue boxes instead of generic flat UI panels. */
     static BitmapRef status_canvas = Bitmap::Create(320, 240, false);
     static Window status_windows[5];
+    static bool status_windows_hidden = false;
+    if (!status_windows_hidden) {
+        for (Window &window : status_windows) window.SetVisible(false);
+        status_windows_hidden = true;
+    }
     BitmapRef skin = Cache::System();
     status_canvas->Clear();
     if (skin) {
