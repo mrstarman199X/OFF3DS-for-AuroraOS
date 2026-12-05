@@ -11,13 +11,20 @@
 #define OFF_BATTLE_MAX_ENEMIES 256
 #define OFF_BATTLE_MAX_TROOPS 256
 #define OFF_BATTLE_MAX_MEMBERS 8
+#define OFF_BATTLE_MAX_ACTIONS 8
 
 typedef struct {
-    int id;
-    int max_hp, max_sp, attack, defense, spirit, agility;
+    int kind, basic, skill_id, enemy_id, condition_type;
+    int condition_param1, condition_param2, rating;
+} OffBattleEnemyAction;
+
+typedef struct {
+    int id, max_hp, max_sp, attack, defense, spirit, agility;
     int exp, gold, drop_id, drop_rate;
-    char name[64];
-    char graphic[64];
+    int critical_hit, critical_hit_chance, miss;
+    int action_count;
+    OffBattleEnemyAction actions[OFF_BATTLE_MAX_ACTIONS];
+    char name[64], graphic[64];
 } OffBattleEnemy;
 
 typedef struct {
@@ -26,6 +33,8 @@ typedef struct {
 
 typedef struct {
     int id, initial_level, final_level, critical_hit, critical_hit_chance;
+    int16_t parameters[6][99];
+    int skill_count, skills[64];
     char name[64], character[64];
 } OffBattleActor;
 
@@ -69,7 +78,6 @@ typedef struct {
 extern OffBattleDatabase off_battle_db;
 extern int off_battle_db_valid;
 
-/* Loads the RPG Maker 2003 combat database directly from RPG_RT.ldb. */
 int off_battle_database_load(const char *game_dir, OffBattleDatabase *out);
 int off_battle_run_test(const char *game_dir, int troop_id);
 
