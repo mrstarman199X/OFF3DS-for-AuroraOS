@@ -14,6 +14,8 @@
 #include "main_data.h"
 #include "player.h"
 #include "cache.h"
+#include "window_base.h"
+#include "font.h"
 #include <lcf/reader_util.h>
 #include <algorithm>
 #include <cctype>
@@ -132,10 +134,6 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
 
 void draw_bottom_message_window(const void *frame, unsigned frame_width,
                                 unsigned frame_height, size_t pitch) {
-    static std::string face_paths[4];
-    static GfxImage *face_images[4] = {nullptr, nullptr, nullptr, nullptr};
-    constexpr uint32_t paper = RGB(222, 214, 194);
-    constexpr uint32_t muted = RGB(164, 154, 137);
 
     Window_Message *message = Game_Message::GetWindow();
     const bool dialogue = frame && message && message->IsMessagePending();
@@ -212,115 +210,76 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
         return;
     }
 
-    /* Render the party screen with the active RPG Maker windowskin so the
-       cards read as dialogue boxes instead of generic flat UI panels. */
+    /*
+     * Use EasyRPG's own actor drawing routines for the idle touchscreen.
+     * They crop FaceSet frames with the engine's transparency rules and draw
+     * text through the same active font as the game's message window.
+     *
+     * One full-screen OFF windowskin frame replaces the previous stack of
+     * nested generic cards. Four compact actor areas sit inside it; no extra
+     * party heading or debug/status copy is drawn.
+     */
     static BitmapRef status_canvas = Bitmap::Create(320, 240, false);
-    static Window status_windows[5];
-    static bool status_windows_hidden = false;
-    if (!status_windows_hidden) {
-        for (Window &window : status_windows) window.SetVisible(false);
-        status_windows_hidden = true;
+    static Window_Base status_window(0, 0, 320, 240);
+    static bool status_window_hidden = false;
+    if (!status_window_hidden) {
+        status_window.SetVisible(false);
+        status_window_hidden = true;
     }
-    BitmapRef skin = Cache::System();
+
+    status_window.SetX(0);
+    status_window.SetY(0);
+    status_window.SetWidth(320);
+    status_window.SetHeight(240);
+    status_window.SetWindowskin(Cache::System());
+    status_window.SetStretch(true);
+    status_window.SetBackOpacity(224);
+    status_window.SetFrameOpacity(255);
+    status_window.SetContentsOpacity(255);
+    status_window.SetOpacity(255);
+    if (message)
+        status_window.SetFont(message->GetFont());
+    else
+        status_window.SetFont(Font::DefaultBitmapFont());
+
     status_canvas->Clear();
-    if (skin) {
-        Window &outer = status_windows[0];
-        outer.SetX(4); outer.SetY(4);
-        outer.SetWidth(312); outer.SetHeight(232);
-        outer.SetWindowskin(skin);
-        outer.SetStretch(true);
-        outer.SetBackOpacity(224);
-        outer.SetFrameOpacity(255);
-        outer.SetOpacity(255);
-        outer.Draw(*status_canvas);
-        for (int i = 0; i < 4; ++i) {
-            Window &card = status_windows[i + 1];
-            card.SetX(9 + (i % 2) * 155);
-            card.SetY(43 + (i / 2) * 94);
-            card.SetWidth(148); card.SetHeight(88);
-            card.SetWindowskin(skin);
-            card.SetStretch(true);
-            card.SetBackOpacity(224);
-            card.SetFrameOpacity(255);
-            card.SetOpacity(255);
-            card.Draw(*status_canvas);
+    status_window.GetContents()->Clear();
+    if (!Main_Data::game_party || !Main_Data::game_actors) {
+        status_window.Draw(*status_canvas);
+    } else {
+        const int count = std::min(4, Main_Data::game_party->GetBattlerCount());
+        for (int i = 0; i < count; ++i) {
+            Game_Actor &actor = (*Main_Data::game_party)[i];
+            const int col = i & 1;
+            const int row = i >> 1;
+            const int x = col * 152 + 4;
+            const int y = row * 104 + 4;
+
+            status_window.DrawActorFace(actor, x, y + 5);
+            status_window.DrawActorName(actor, x + 54, y + 8);
+            status_window.DrawActorHpValue(actor, x + 54, y + 38);
+            status_window.DrawActorSpValue(actor, x + 54, y + 64);
         }
+        status_window.Draw(*status_canvas);
     }
+
     const auto *status_pixels = static_cast<const uint32_t *>(status_canvas->pixels());
-    const size_t status_pitch = static_cast<size_t>(status_canvas->pitch()) / sizeof(uint32_t);
+    const size_t status_pitch = static_cast<size_t>(status_canvas->pitch()) /
+                                sizeof(uint32_t);
     uint8_t *status_fb = gfx_framebuffer(SCREEN_BOTTOM);
     if (status_pixels && status_fb) {
         for (int x = 0; x < 320; ++x) {
             for (int y = 0; y < 240; ++y) {
-                const uint32_t pixel = status_pixels[static_cast<size_t>(y) * status_pitch + x];
-                const size_t at = (static_cast<size_t>(x) * 240u + static_cast<size_t>(239 - y)) * 3u;
+                const uint32_t pixel = status_pixels[
+                    static_cast<size_t>(y) * status_pitch + x];
+                const size_t at = (static_cast<size_t>(x) * 240u +
+                                   static_cast<size_t>(239 - y)) * 3u;
                 status_fb[at] = static_cast<uint8_t>(pixel);
                 status_fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
                 status_fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
             }
         }
         gfx_mark(SCREEN_BOTTOM);
-    }
-    gfx_print(SCREEN_BOTTOM, 14, 12, FONT_BOLD, paper, "PARTY STATUS");
-    if (!Main_Data::game_party || !Main_Data::game_actors) {
-        gfx_print(SCREEN_BOTTOM, 14, 105, FONT_REGULAR, muted, "No party data");
-        return;
-    }
-
-    const int count = std::min(4, Main_Data::game_party->GetBattlerCount());
-    if (count <= 0) {
-        gfx_print(SCREEN_BOTTOM, 14, 105, FONT_REGULAR, muted, "No active party members");
-        return;
-    }
-
-    for (int i = 0; i < count; ++i) {
-        Game_Actor &actor = (*Main_Data::game_party)[i];
-        const int col = i % 2;
-        const int row = i / 2;
-        const int x = 10 + col * 155;
-        const int y = 43 + row * 94;
-        const std::string name(actor.GetName());
-        gfx_print(SCREEN_BOTTOM, x + 8, y + 6, FONT_BOLD, paper, "%s", name.c_str());
-
-        const std::string face(actor.GetFaceName());
-        if (!face.empty()) {
-            const std::string path = std::string(save_path ? save_path : app_dir()) + "/FaceSet/" + face + ".png";
-            if (face_paths[i] != path) {
-                if (face_images[i]) gfx_image_free(face_images[i]);
-                face_images[i] = gfx_image_load(path.c_str());
-                face_paths[i] = path;
-            }
-            if (face_images[i]) {
-                const int index = std::max(0, actor.GetFaceIndex());
-                const int fx = (index % 4) * 48;
-                const int fy = (index / 4) * 48;
-                gfx_image_part(SCREEN_BOTTOM, face_images[i], fx, fy, 48, 48,
-                               x + 8, y + 30);
-            }
-        }
-
-        const int text_x = x + 62;
-        const int hp = std::max(0, actor.GetHp());
-        const int max_hp = std::max(1, actor.MaxHpValue());
-        const int competence = std::max(0, actor.GetSp());
-        const int max_competence = std::max(1, actor.MaxSpValue());
-        /* Keep the full stat names readable on the narrow 3DS party cards:
-           labels and numeric values get separate rows instead of overflowing
-           the card when an actor has four-digit values. */
-        gfx_print(SCREEN_BOTTOM, text_x, y + 26, FONT_REGULAR, muted, "Health");
-        gfx_print(SCREEN_BOTTOM, text_x, y + 38, FONT_BOLD, paper,
-                  "%d/%d", hp, max_hp);
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 50, 78, 4, RGB(55, 48, 45));
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 50,
-                 78 * std::min(hp, max_hp) / max_hp, 4, RGB(166, 65, 58));
-        gfx_print(SCREEN_BOTTOM, text_x, y + 56, FONT_REGULAR, muted,
-                  "Competence");
-        gfx_print(SCREEN_BOTTOM, text_x, y + 68, FONT_BOLD, paper,
-                  "%d/%d", competence, max_competence);
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 80, 78, 4, RGB(55, 48, 45));
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 80,
-                 78 * std::min(competence, max_competence) / max_competence,
-                 4, RGB(105, 130, 155));
     }
 }
 
