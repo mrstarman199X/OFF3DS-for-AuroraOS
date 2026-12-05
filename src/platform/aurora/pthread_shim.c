@@ -44,13 +44,12 @@ int pthread_cond_broadcast(pthread_cond_t *cond) { (void)cond; return 0; }
 
 int pthread_once(pthread_once_t *once, void (*routine)(void)) {
     if (!once || !routine) return EINVAL;
-    /* devkitARM newlib defines pthread_once_t as:
-       { int is_initialized; int init_executed; }
-       and PTHREAD_ONCE_INIT as { 1, 0 }. */
-    if (!once->is_initialized)
-        once->is_initialized = 1;
-    if (!once->init_executed) {
-        once->init_executed = 1;
+    /* devkitARM newlib stores { is_initialized, init_executed }.
+       Access as words so this also builds with its opaque pthread typedef. */
+    volatile int *state = (volatile int *)(void *)once;
+    if (state[0] == 0) state[0] = 1;
+    if (state[1] == 0) {
+        state[1] = 1;
         routine();
     }
     return 0;
