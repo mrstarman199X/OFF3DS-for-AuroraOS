@@ -345,6 +345,19 @@ static int parse_state_records(const unsigned char *b, size_t at, size_t end,
     return 1;
 }
 
+
+static void parse_system_background(const unsigned char *b,size_t at,size_t end,
+                                    OffBattleDatabase *db) {
+    uint32_t fid; size_t value,len;
+    while(at<end) {
+        int rc=field_next(b,end,&at,&fid,&value,&len);
+        if(rc==2)break;
+        if(rc!=1)break;
+        if(fid==0x54)
+            field_string(b,value,len,db->test_background,sizeof(db->test_background));
+    }
+}
+
 int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
     char path[768];
     FILE *f;
@@ -378,7 +391,7 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
         int rc = field_next(b,(size_t)size,&at,&id,&value,&len);
         if (rc == 2) break;
         if (rc != 1) { free(b); return 0; }
-        if (id == 0x0b) {
+        if (id == 0x16) {\n            parse_system_background(b,value,value+len,out);\n        } else if (id == 0x0b) {
             if (!parse_actor_records(b,value,value+len,out)) { free(b); return 0; }
             got_actors=1;
         } else if (id == 0x0c) {
