@@ -124,10 +124,15 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
     } else if(mode==1) {
         const OffBattleActor *a=off_battle_actor(db,party[0].id);
         gfx_print(SCREEN_BOTTOM,14,158,FONT_SMALL,COLOR_WHITE,"COMPETENCES");
-        if(a)for(i=0;i<a->skill_count && i<4;i++) {
-            const OffBattleSkill *s=off_battle_skill(db,a->skills[i]);
-            gfx_print(SCREEN_BOTTOM,18,176+i*14,FONT_SMALL,
-                skill_index==i?COLOR_WHITE:COLOR_GRAY,"%s %s",skill_index==i?">":" ",s?s->name:"?");
+        if(a) {
+            int first=skill_index>3?skill_index-3:0;
+            for(i=0;i<4 && first+i<a->skill_count;i++) {
+                int index=first+i;
+                const OffBattleSkill *s=off_battle_skill(db,a->skills[index]);
+                gfx_print(SCREEN_BOTTOM,18,176+i*14,FONT_SMALL,
+                    skill_index==index?COLOR_WHITE:COLOR_GRAY,"%s %s",
+                    skill_index==index?">":" ",s?s->name:"?");
+            }
         }
     } else {
         gfx_print(SCREEN_BOTTOM,14,166,FONT_REGULAR,COLOR_WHITE,"CHOISIR UNE CIBLE");
