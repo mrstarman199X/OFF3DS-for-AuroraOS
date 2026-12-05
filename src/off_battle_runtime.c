@@ -106,11 +106,11 @@ static void tick_unit_states(const OffBattleDatabase *db,BattleUnit *u) {
         }
     }
 }
-static int apply_skill(const OffBattleDatabase *db,BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s,int target_is_ally) {
+static int apply_skill(const OffBattleDatabase *db,BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s,int target_is_ally,int pay_cost) {
     int effect, changed=0;
-    if(!s || src->sp<s->sp_cost || !dst ||
+    if(!s || (pay_cost && src->sp<s->sp_cost) || !dst ||
        (!dst->alive && !(s->state_effects&1u && !s->reverse_state_effect)))return 0;
-    src->sp-=s->sp_cost;
+    if(pay_cost)src->sp-=s->sp_cost;
     if(s->hit>0 && random_between(1,100)>s->hit) return 1;
     effect=skill_damage(src,dst,s,target_is_ally);
     if(s->affect_hp) {
@@ -241,14 +241,20 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                 if(s && party[0].sp>=s->sp_cost) {
                     if(s->scope<=1) {
                         if(s->scope==1) {
-                            for(selected=0;selected<foe_n;selected++)
-                                if(foes[selected].alive)apply_skill(&off_battle_db,&party[0],&foes[selected],s,0);
+                            {
+                                int pay=1;
+                                for(selected=0;selected<foe_n;selected++)
+                                    if(foes[selected].alive) {
+                                        apply_skill(&off_battle_db,&party[0],&foes[selected],s,0,pay);
+                                        pay=0;
+                                    }
+                            }
                         } else {
                             selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
-                            if(selected<foe_n)apply_skill(&off_battle_db,&party[0],&foes[selected],s,0);
+                            if(selected<foe_n)apply_skill(&off_battle_db,&party[0],&foes[selected],s,0,1);
                         }
                     } else {
-                        apply_skill(&off_battle_db,&party[0],&party[0],s,1);
+                        apply_skill(&off_battle_db,&party[0],&party[0],s,1,1);
                     }
                     party[0].gauge=0;tick_unit_states(&off_battle_db,&party[0]);mode=0;selected=0;
                 }
@@ -291,9 +297,9 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                     const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[chosen].skill_id);
                     if(s && foes[i].sp>=s->sp_cost)
                         if(s->scope<=1)
-                        used_skill=apply_skill(&off_battle_db,&foes[i],&party[0],s,0);
+                        used_skill=apply_skill(&off_battle_db,&foes[i],&party[0],s,0,1);
                     else
-                        used_skill=apply_skill(&off_battle_db,&foes[i],&foes[i],s,1);
+                        used_skill=apply_skill(&off_battle_db,&foes[i],&foes[i],s,1,1);
                 }
             }
             if(!used_skill && (!e || random_between(1,100) <= (e->miss?70:90))) {
