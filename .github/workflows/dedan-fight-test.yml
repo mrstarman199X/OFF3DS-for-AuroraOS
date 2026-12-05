@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth 1 --recursive https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
-          python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header.s
+          python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header.s src/OFF.icon
           test -s AuroraOS/sdk/include/aurora_app.h
           test -s tools/easyrpg-aurora/app_header.s
 
