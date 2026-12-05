@@ -114,7 +114,7 @@ void draw_slot_screen(int slot, const bool *valid, int selected) {
                   "%c Save %02d   %s", s == selected ? '>' : ' ', s,
                   valid[s] ? "Ready" : "Empty");
     }
-    draw_line(222, "UP/DOWN: SLOT   A: OPEN   B: BACK", COLOR_WHITE);
+    draw_line(222, "UP/DOWN: SLOT   A: OPEN   B: LAUNCH OFF", COLOR_WHITE);
 }
 
 void draw_editor_screen(const lcf::rpg::Save &save, int actor, int field,
@@ -153,7 +153,7 @@ void draw_editor_screen(const lcf::rpg::Save &save, int actor, int field,
                   static_cast<long>(value));
     }
     gfx_print(SCREEN_BOTTOM, 12, 210, FONT_SMALL, COLOR_GRAY, "%s", status);
-    draw_line(229, "UP/DOWN FIELD  LEFT/RIGHT VALUE  A SAVE  B BACK", COLOR_WHITE);
+    draw_line(229, "UP/DOWN FIELD  LEFT/RIGHT +/-  L/R ACTOR  A SAVE  B BACK", COLOR_WHITE);
 }
 }
 
@@ -171,7 +171,6 @@ extern "C" int off_save_editor_run(const char *game_dir) {
     std::unique_ptr<lcf::rpg::Save> save;
     char status[64] = "Original save is untouched until you press A to save.";
     bool running = true;
-    bool launch_game = false;
 
     while (running && app_loop()) {
         const uint32_t keys = hid_keys_down();
@@ -208,17 +207,15 @@ extern "C" int off_save_editor_run(const char *game_dir) {
             }
             if (keys & KEY_UP) field = (field + kFields - 1) % kFields;
             if (keys & KEY_DOWN) field = (field + 1) % kFields;
-            if ((keys & KEY_LEFT) && !save->actors.empty() && field != 4)
+            if ((keys & KEY_L) && !save->actors.empty() && field != 4)
                 actor = (actor + static_cast<int>(save->actors.size()) - 1) %
                         static_cast<int>(save->actors.size());
-            if ((keys & KEY_RIGHT) && !save->actors.empty() && field != 4)
+            if ((keys & KEY_R) && !save->actors.empty() && field != 4)
                 actor = (actor + 1) % static_cast<int>(save->actors.size());
             int32_t *value = field_ptr(*save, actor, field);
-            if (value && (keys & (KEY_X | KEY_Y | KEY_L | KEY_R))) {
+            if (value && (keys & (KEY_LEFT | KEY_RIGHT | KEY_X | KEY_Y))) {
                 int64_t delta = 1;
-                if (keys & KEY_Y) delta = 10;
-                if (keys & KEY_L) delta = 100;
-                if (keys & KEY_R) delta = 1000;
+                if (keys & (KEY_X | KEY_Y)) delta = 10;
                 if (keys & (KEY_LEFT | KEY_X)) delta = -delta;
                 const int64_t next = std::max<int64_t>(0,
                     std::min<int64_t>(max_for_field(field), static_cast<int64_t>(*value) + delta));
@@ -238,5 +235,5 @@ extern "C" int off_save_editor_run(const char *game_dir) {
     }
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
     gfx_clear(SCREEN_BOTTOM, RGB(0, 0, 0));
-    return launch_game ? 1 : 1;
+    return 1;
 }
