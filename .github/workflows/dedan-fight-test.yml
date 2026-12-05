@@ -84,9 +84,20 @@ jobs:
           off_data="$app_root/OFF"
           mkdir -p "$app_root"
           cp build-dedan/OFF.bin "$app_root/OFF.bin"
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          app = Path("build-dedan/OFF.bin").read_bytes()
+          assert app[:4] == b"AURC", "missing AuroraOS C app header"
+          end = 36 + struct.unpack_from("<I", app, 8)[0]
+          assert app[end:end + 4] == b"AIC1", "missing OFF frog-mask Home Menu icon"
+          assert len(app[end:end + 2056]) == 2056, "truncated AIC1 icon"
+          print("Verified embedded OFF AIC1 Home Menu icon")
+          PY
           python3 tools/convert_off.py --source "$GITHUB_WORKSPACE" --destination "$off_data"
           test -s "$off_data/RPG_RT.ldb"
           test -s "$off_data/RPG_RT.lmt"
+          test -s "$off_data/OFF_TRANSLATIONS.idx"
           mkdir -p "$off_data/TestProfiles"
           cp dedan-test/profile.json "$off_data/TestProfiles/dedan-fight-test.json"
           cat > package/BUILD_INFO.txt <<'INFO'
