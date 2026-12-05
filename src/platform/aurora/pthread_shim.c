@@ -44,8 +44,12 @@ int pthread_cond_broadcast(pthread_cond_t *cond) { (void)cond; return 0; }
 
 int pthread_once(pthread_once_t *once, void (*routine)(void)) {
     if (!once || !routine) return EINVAL;
-    if (*once == PTHREAD_ONCE_INIT) {
-        *once = (pthread_once_t)1;
+    /* Newlib defines pthread_once_t as { is_initialized, init_executed };
+     * PTHREAD_ONCE_INIT is an aggregate initializer, not a scalar value.
+     * Mark it executed before calling the routine, as required for re-entry. */
+    if (!once->init_executed) {
+        once->is_initialized = 1;
+        once->init_executed = 1;
         routine();
     }
     return 0;
