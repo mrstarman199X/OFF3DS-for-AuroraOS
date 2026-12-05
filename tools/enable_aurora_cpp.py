@@ -27,7 +27,7 @@ if old in s:
 else:
     raise SystemExit("Could not find compile_all compiler invocation; refusing partial patch")
 old = 'LIBS = ["-Wl,--start-group", "-lc", "-lm", "-lgcc", "-Wl,--end-group"]'
-new = 'LIBS = ["-Wl,--start-group", "-lstdc++", "-lsupc++", "-lc", "-lm", "-lgcc", "-Wl,--end-group"]'
+new = 'LIBS = ["-Wl,--start-group", "-lc", "-lm", "-lgcc", "-Wl,--end-group"]'
 if old in s:
     s = s.replace(old, new)
 elif new not in s:
