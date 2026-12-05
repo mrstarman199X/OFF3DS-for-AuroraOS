@@ -19,7 +19,17 @@ face.save(args.out / "OFF-home.png", optimize=True)
 
 # Preserve the supplied animated battle banner as eight lightweight frames.
 # The preparation label is rendered with the supplied original OFF font.
-font = ImageFont.truetype(str(args.font), 14)
+font = None
+font_size = None
+for candidate in (8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 32):
+    try:
+        font = ImageFont.truetype(str(args.font), candidate)
+        font_size = candidate
+        break
+    except OSError:
+        continue
+if font is None:
+    raise SystemExit("Profont.fon has no usable bitmap strike in the supported size range")
 gif = Image.open(args.banner)
 frame_count = max(1, getattr(gif, "n_frames", 1))
 indices = [round(i * (frame_count - 1) / 7) for i in range(8)]
@@ -36,4 +46,4 @@ for out_index, source_index in enumerate(indices):
               stroke_width=1, stroke_fill=(0, 0, 0, 255))
     frame.save(args.out / f"banner-{out_index}.png", optimize=True)
 
-print(f"Prepared Zacharie icon and 8 OFF-font banner frames from {frame_count} GIF frames")
+print(f"Prepared Zacharie icon and 8 OFF-font banner frames (Profont {font_size}px) from {frame_count} GIF frames")
