@@ -35,6 +35,9 @@ set(LIBLCF_ENABLE_BENCHMARKS OFF CACHE BOOL "" FORCE)
 set(LIBLCF_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 set(LIBLCF_UPDATE_MIMEDB OFF CACHE BOOL "" FORCE)
 
+find_package(ZLIB REQUIRED)
+find_package(PNG REQUIRED)
+
 add_subdirectory("${OFF_ROOT}/vendor/easyrpg-player" "${CMAKE_BINARY_DIR}/easyrpg-player")
 
 # libretro-common's optional POSIX priority scheduling API is not present in
@@ -45,8 +48,9 @@ target_compile_definitions(retro_common PRIVATE SWITCH=1)
 target_sources(EasyRPG_Player PRIVATE
   "${OFF_ROOT}/src/platform/aurora/easyrpg_frontend.cpp"
   "${OFF_ROOT}/src/platform/aurora/off_preprocess.cpp")
-target_link_libraries(EasyRPG_Player PNG::PNG ZLIB::ZLIB)
+target_link_libraries(EasyRPG_Player ${PNG_LIBRARIES} ${ZLIB_LIBRARIES})
 target_include_directories(EasyRPG_Player PRIVATE
+  ${PNG_INCLUDE_DIRS}
   "${AURORA_SDK}/include"
   "${OFF_ROOT}/vendor/easyrpg-player/builds/libretro/libretro-common/include")
 # The stock libretro UI conditionally compiles controller polling/mapping.
