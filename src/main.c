@@ -67,6 +67,7 @@ static int count_maps(const char *dir) {
 }
 
 int main(void) {
+    (void)off_cpp_runtime_probe(); /* force-link and exercise the C++ runtime */
     static const char *required_dirs[] = {
         "Backdrop", "Battle", "BattleCharSet", "BattleWeapon", "CharSet",
         "ChipSet", "FaceSet", "GameOver", "Monster", "Music", "Panorama",
