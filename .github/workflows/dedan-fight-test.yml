@@ -1,0 +1,61 @@
+name: Dedan Fight Test - engine bootstrap
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ dedan-fight-test ]
+
+permissions:
+  contents: read
+
+jobs:
+  toolchain-and-engine-source:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:20260610
+    steps:
+      - name: Check out OFF project
+        uses: actions/checkout@v4
+
+      - name: Check ARM C++ compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
+          command -v arm-none-eabi-g++
+          arm-none-eabi-g++ --version
+          cat > /tmp/off_cpp_probe.cpp <<'CPP'
+          extern "C" int off_cpp_probe(int x) { return x * 2; }
+          CPP
+          arm-none-eabi-g++ -std=gnu++17 -fno-exceptions -fno-rtti -Os -c /tmp/off_cpp_probe.cpp -o /tmp/off_cpp_probe.o
+          test -s /tmp/off_cpp_probe.o
+
+      - name: Fetch EasyRPG engine source for selective reuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/EasyRPG/Player.git /tmp/easyrpg-player
+          test -s /tmp/easyrpg-player/src/game_interpreter.cpp
+          test -s /tmp/easyrpg-player/src/scene_battle.cpp
+          test -s /tmp/easyrpg-player/src/scene_battle_rpg2k3.cpp
+          echo "EasyRPG interpreter and RPG2003 battle sources are available for the OFF-specific port."
+
+      - name: Validate Dedan test profile and game data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib
+          p = json.loads(pathlib.Path("dedan-test/profile.json").read_text())
+          assert p["entry"] == "battle"
+          assert p["encounter_lookup"]["name"] == "Dedan"
+          assert {x["name"]: x["level"] for x in p["party"]} == {
+              "The Batter": 7, "Add-On Alpha": 7
+          }
+          assert {x["name"]: x["quantity"] for x in p["inventory"]} == {
+              "Luck Ticket": 5, "Silver Flesh": 5, "Joker": 5
+          }
+          for f in ("RPG_RT.ldb", "RPG_RT.lmt", "Map0001.lmu"):
+              assert pathlib.Path(f).is_file(), f"Missing OFF game data: {f}"
+          print("Dedan test profile and OFF database files validated.")
+          PY
