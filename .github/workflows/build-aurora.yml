@@ -3,7 +3,7 @@ name: Build OFF runner for AuroraOS
 on:
   workflow_dispatch:
   push:
-    branches: [ main, off-engine-port, dedan-fight-test ]
+    branches: [ main, off-engine-port ]
 
 permissions:
   contents: read
