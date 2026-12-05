@@ -391,7 +391,9 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
         int rc = field_next(b,(size_t)size,&at,&id,&value,&len);
         if (rc == 2) break;
         if (rc != 1) { free(b); return 0; }
-        if (id == 0x16) {\n            parse_system_background(b,value,value+len,out);\n        } else if (id == 0x0b) {
+        if (id == 0x16) {
+            parse_system_background(b,value,value+len,out);
+        } else if (id == 0x0b) {
             if (!parse_actor_records(b,value,value+len,out)) { free(b); return 0; }
             got_actors=1;
         } else if (id == 0x0c) {
