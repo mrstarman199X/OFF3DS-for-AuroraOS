@@ -156,6 +156,8 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
         draw_bar(SCREEN_TOP,x+4,203,slotw-8,7,foes[i].hp,foes[i].max_hp);
         gfx_print(SCREEN_TOP,x+4,214,FONT_SMALL,COLOR_GRAY,"%d/%d",foes[i].hp,foes[i].max_hp);
         draw_bar(SCREEN_TOP,x+4,226,slotw-8,3,foes[i].gauge,10000);
+        if(mode==2 && selected==i)
+            gfx_rect_outline(SCREEN_TOP,x+2,24,slotw-4,208,2,RGB(255,255,255));
         if(!foes[i].alive)gfx_print(SCREEN_TOP,x+4,64,FONT_REGULAR,COLOR_GRAY,"PURIFIED");
     }
     gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
