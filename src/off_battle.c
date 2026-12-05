@@ -346,6 +346,18 @@ static int parse_state_records(const unsigned char *b, size_t at, size_t end,
 }
 
 
+
+static void parse_system_sound(const unsigned char *b,size_t at,size_t end,
+                               char *name,size_t cap) {
+    uint32_t fid; size_t value,len;
+    while(at<end) {
+        int rc=field_next(b,end,&at,&fid,&value,&len);
+        if(rc==2)break;
+        if(rc!=1)break;
+        if(fid==0x01)field_string(b,value,len,name,cap);
+    }
+}
+
 static void parse_system_background(const unsigned char *b,size_t at,size_t end,
                                     OffBattleDatabase *db) {
     uint32_t fid; size_t value,len;
@@ -355,6 +367,11 @@ static void parse_system_background(const unsigned char *b,size_t at,size_t end,
         if(rc!=1)break;
         if(fid==0x54)
             field_string(b,value,len,db->test_background,sizeof(db->test_background));
+        else if(fid==0x2d)parse_system_sound(b,value,value+len,db->battle_se,sizeof(db->battle_se));
+        else if(fid==0x2f)parse_system_sound(b,value,value+len,db->enemy_attack_se,sizeof(db->enemy_attack_se));
+        else if(fid==0x30)parse_system_sound(b,value,value+len,db->enemy_damaged_se,sizeof(db->enemy_damaged_se));
+        else if(fid==0x31)parse_system_sound(b,value,value+len,db->actor_damaged_se,sizeof(db->actor_damaged_se));
+        else if(fid==0x33)parse_system_sound(b,value,value+len,db->enemy_death_se,sizeof(db->enemy_death_se));
     }
 }
 
