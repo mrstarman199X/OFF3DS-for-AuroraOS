@@ -62,6 +62,7 @@ set(AURORA_OS
 set(APP_SOURCES
   "${OFF_ROOT}/src/main.c"
   "${OFF_ROOT}/src/platform/aurora/pthread_shim.c"
+  "${OFF_ROOT}/src/platform/aurora/off_audio.c"
   "${AURORA_SDK}/runtime/app_start.s")
 foreach(source IN LISTS AURORA_RUNTIME)
   list(APPEND APP_SOURCES "${AURORA_SDK}/runtime/${source}")
