@@ -1,35 +1,79 @@
 #!/usr/bin/env python3
-"""Apply the OFF-specific test profile hook to the pinned EasyRPG Player source."""
+"""Patch the pinned EasyRPG Player for a direct OFF Dedan battle boot."""
 from pathlib import Path
 import sys
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "vendor/easyrpg-player")
 player = root / "src" / "player.cpp"
-if not player.is_file():
-    raise SystemExit(f"EasyRPG source not found: {player}")
-text = player.read_text(encoding="utf-8")
+libretro_ui = root / "src" / "platform" / "libretro" / "ui.cpp"
+for path in (player, libretro_ui):
+    if not path.is_file():
+        raise SystemExit(f"EasyRPG source not found: {path}")
 
-declaration = "#ifdef OFF_AURORA_DEDAN_TEST\nextern bool OffAuroraApplyDedanProfile();\n#endif\n\n"
-if "OffAuroraApplyDedanProfile" not in text:
+text = player.read_text(encoding="utf-8")
+declarations = (
+    "#ifdef OFF_AURORA_DEDAN_TEST\n"
+    "extern bool OffAuroraApplyDedanProfile();\n"
+    "extern bool OffAuroraPrepareDedanBattle();\n"
+    "#endif\n\n"
+)
+if "OffAuroraPrepareDedanBattle" not in text:
     marker = "namespace Player {"
     if text.count(marker) != 1:
         raise SystemExit("Could not locate Player namespace in player.cpp")
-    text = text.replace(marker, declaration + marker, 1)
+    text = text.replace(marker, declarations + marker, 1)
 
-needle = "\tif (Game_Battle::battle_test.enabled) {\n\t\tMain_Data::game_party->SetupBattleTest();\n\t}"
-replacement = (
-    "\tif (Game_Battle::battle_test.enabled) {\n"
-    "\t\tMain_Data::game_party->SetupBattleTest();\n"
-    "#ifdef OFF_AURORA_DEDAN_TEST\n"
-    "\t\tif (!OffAuroraApplyDedanProfile()) {\n"
-    "\t\t\tOutput::Error(\"OFF AuroraOS: Dedan test profile data not found in RPG_RT.ldb\");\n"
-    "\t\t}\n"
-    "#endif\n"
-    "\t}"
-)
-if needle in text:
-    text = text.replace(needle, replacement, 1)
-elif replacement not in text:
-    raise SystemExit("Could not locate the battle-test party setup hook")
+start = text.find("void Player::CreateGameObjects()")
+if start < 0:
+    raise SystemExit("Could not locate Player::CreateGameObjects()")
+load = text.find("\tLoadDatabase();", start)
+if load < 0:
+    raise SystemExit("Could not locate database load in CreateGameObjects()")
+if "OffAuroraPrepareDedanBattle()" not in text[start:load + 400]:
+    end = load + len("\tLoadDatabase();")
+    text = text[:end] + (
+        "\n#ifdef OFF_AURORA_DEDAN_TEST\n"
+        "\tif (!OffAuroraPrepareDedanBattle()) {\n"
+        "\t\tOutput::Error(\"OFF AuroraOS: Dedan troop was not found in RPG_RT.ldb\");\n"
+        "\t}\n"
+        "#endif"
+    ) + text[end:]
+
+start = text.find("void Player::SetupBattleTest()")
+if start < 0:
+    raise SystemExit("Could not locate Player::SetupBattleTest()")
+needle = "\t\tMain_Data::game_party->SetupBattleTest();"
+pos = text.find(needle, start)
+if pos < 0:
+    raise SystemExit("Could not locate EasyRPG battle-test party setup")
+end = pos + len(needle)
+if "OffAuroraApplyDedanProfile()" not in text[end:end + 500]:
+    text = text[:end] + (
+        "\n#ifdef OFF_AURORA_DEDAN_TEST\n"
+        "\t\tif (!OffAuroraApplyDedanProfile()) {\n"
+        "\t\t\tOutput::Error(\"OFF AuroraOS: Dedan party profile items or actors are missing\");\n"
+        "\t\t}\n"
+        "#endif"
+    ) + text[end:]
 player.write_text(text, encoding="utf-8")
-print("Applied OFF Dedan profile hook to EasyRPG Player.")
+
+text = libretro_ui.read_text(encoding="utf-8")
+if "OffAuroraInitBattleMode" not in text:
+    marker = "static void init_easy_rpg() {"
+    if text.count(marker) != 1:
+        raise SystemExit("Could not locate libretro init_easy_rpg()")
+    text = text.replace(marker,
+        "extern void OffAuroraInitBattleMode();\n\n" + marker, 1)
+    needle = "\tPlayer::Init(args);"
+    start = text.find(marker)
+    pos = text.find(needle, start)
+    if pos < 0:
+        raise SystemExit("Could not locate Player::Init(args) in libretro bootstrap")
+    end = pos + len(needle)
+    text = text[:end] + (
+        "\n#ifdef OFF_AURORA_DEDAN_TEST\n"
+        "\tOffAuroraInitBattleMode();\n"
+        "#endif"
+    ) + text[end:]
+libretro_ui.write_text(text, encoding="utf-8")
+print("Patched EasyRPG Player to start directly in the OFF Dedan battle test.")

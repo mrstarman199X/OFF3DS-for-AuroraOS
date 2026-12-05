@@ -194,7 +194,7 @@ void draw_bottom_status() {
     int y = 66;
     int actor_index = 0;
     for (const auto &actor_ref : actors) {
-        const Game_Actor *actor = actor_ref.get();
+        const Game_Actor *actor = actor_ref;
         if (!actor) continue;
         const char *name = actor_index == 0 ? "THE BATTER" : "ADD-ON ALPHA";
         char line[96];
@@ -207,11 +207,34 @@ void draw_bottom_status() {
         ++actor_index;
         if (y > 220) break;
     }
+    if (!dedan_profile_ready)
+        gfx_print(SCREEN_BOTTOM, 10, 214, FONT_SMALL, COLOR_GRAY,
+                  "Preparing test party...");
 }
 } // namespace
 
-/* Called by the EasyRPG Player patch immediately after normal battle-test
-   party creation. Actor and item IDs are resolved from the original LDB. */
+static bool dedan_battle_ready = false;
+static bool dedan_profile_ready = false;
+
+/* Called by the libretro bootstrap before Player::Run() creates the logo scene.
+   This makes the logo scene skip its delay and sends the title scene directly
+   into the RPG Maker 2003 battle-test path. */
+void OffAuroraInitBattleMode() {
+    Game_Battle::battle_test.enabled = true;
+    Player::debug_flag = true;
+}
+
+/* Called by Player::CreateGameObjects after the real OFF LDB has loaded. */
+bool OffAuroraPrepareDedanBattle() {
+    const int troop_id = find_dedan_troop();
+    if (!troop_id) return false;
+    Game_Battle::battle_test.troop_id = troop_id;
+    dedan_battle_ready = true;
+    return true;
+}
+
+/* Called by Player::SetupBattleTest after EasyRPG builds its test party.
+   Actor and item IDs are resolved from the original LDB. */
 bool OffAuroraApplyDedanProfile() {
     if (!Main_Data::game_party || !Main_Data::game_actors) return false;
 
@@ -251,6 +274,7 @@ bool OffAuroraApplyDedanProfile() {
     Main_Data::game_party->AddItem(luck_ticket_id, 5);
     Main_Data::game_party->AddItem(silver_flesh_id, 5);
     Main_Data::game_party->AddItem(joker_id, 5);
+    dedan_profile_ready = true;
     return true;
 }
 
@@ -290,19 +314,6 @@ extern "C" int off_easyrpg_application_main(void) {
         return 2;
     }
     core_loaded = true;
-
-    Player::LoadDatabase();
-    const int troop_id = find_dedan_troop();
-    if (!troop_id) {
-        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
-        gfx_print(SCREEN_BOTTOM, 10, 30, FONT_REGULAR, COLOR_WHITE,
-                  "Dedan troop not found in RPG_RT.ldb");
-        retro_unload_game();
-        retro_deinit();
-        return 3;
-    }
-    Game_Battle::battle_test.enabled = true;
-    Game_Battle::battle_test.troop_id = troop_id;
 
     while (app_loop() && !exit_requested) {
         if (frame_time_callback) frame_time_callback(16667);
