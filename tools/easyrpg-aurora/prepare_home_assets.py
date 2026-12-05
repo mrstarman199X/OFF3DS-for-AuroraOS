@@ -54,8 +54,15 @@ for y in range(240):
         vals.append(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3))
 h = a.out / "off_preprocess_banner.h"
 with h.open("w", encoding="ascii") as f:
-    f.write("#pragma once\n#include <stdint.h>\nstatic const uint16_t OFF_PREP_BANNER_RGB565[400 * 240] = {\n")
+    newline = chr(10)
+    f.write(newline.join([
+        "#pragma once",
+        "#include <stdint.h>",
+        "static const uint16_t OFF_PREP_BANNER_RGB565[400 * 240] = {",
+        ""
+    ]))
     for i in range(0, len(vals), 16):
-        f.write("  " + ", ".join(f"0x{v:04x}" for v in vals[i:i + 16]) + ",\n")
-    f.write("};\n")
+        line = "  " + ", ".join(f"0x{v:04x}" for v in vals[i:i + 16]) + ","
+        f.write(line + newline)
+    f.write("};" + newline)
 print(f"Embedded 400x240 RGB565 banner; Zacharie icon cropped at 96x96 and exported at 32x32; Profont {size}px")
