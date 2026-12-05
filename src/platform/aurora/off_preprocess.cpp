@@ -170,72 +170,83 @@ cleanup:
 
 using OffPreprocessProgress = int (*)(unsigned, unsigned);
 
-static unsigned count_pngs(const char *root, unsigned depth) {
-    if (depth > 12) return 0;
+static bool count_pngs(const char *root, unsigned depth, unsigned &count) {
+    if (depth > 12) return false;
     DIR *dir = opendir(root);
-    if (!dir) return 0;
-    unsigned count = 0;
+    if (!dir) return false;
+    bool ok = true;
     struct dirent *entry;
-    while ((entry = readdir(dir)) != nullptr) {
+    while (ok && (entry = readdir(dir)) != nullptr) {
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") ||
             !strcmp(entry->d_name, "ui"))
             continue;
         char path[1024];
-        if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path))
-            continue;
+        if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path)) {
+            ok = false;
+            break;
+        }
         struct stat st;
-        if (stat(path, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode))
-            count += count_pngs(path, depth + 1);
-        else if (S_ISREG(st.st_mode)) {
+        if (stat(path, &st) != 0) {
+            ok = false;
+            break;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            if (!count_pngs(path, depth + 1, count)) ok = false;
+        } else if (S_ISREG(st.st_mode)) {
             const char *ext = strrchr(entry->d_name, '.');
-            if (ext && !strcasecmp(ext, ".png")) ++count;
+            if (ext && !strcasecmp(ext, ".png")) {
+                if (count == UINT32_MAX) ok = false;
+                else ++count;
+            }
         }
     }
-    closedir(dir);
-    return count;
+    if (closedir(dir) != 0) ok = false;
+    return ok;
 }
 
 static bool scan_directory(const char *root, unsigned depth,
                            OffPreprocessProgress progress,
                            unsigned total, unsigned &processed) {
-    if (depth > 12) return true;
+    if (depth > 12) return false;
     DIR *dir = opendir(root);
-    if (!dir) return true;
+    if (!dir) return false;
+    bool ok = true;
     struct dirent *entry;
-    while ((entry = readdir(dir)) != nullptr) {
+    while (ok && (entry = readdir(dir)) != nullptr) {
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") ||
             !strcmp(entry->d_name, "ui"))
             continue;
         char path[1024];
-        if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path))
-            continue;
+        if (snprintf(path, sizeof(path), "%s/%s", root, entry->d_name) >= (int)sizeof(path)) {
+            ok = false;
+            break;
+        }
         struct stat st;
-        if (stat(path, &st) != 0) continue;
+        if (stat(path, &st) != 0) {
+            ok = false;
+            break;
+        }
         if (S_ISDIR(st.st_mode)) {
-            if (!scan_directory(path, depth + 1, progress, total, processed)) {
-                closedir(dir);
-                return false;
-            }
+            if (!scan_directory(path, depth + 1, progress, total, processed))
+                ok = false;
         } else if (S_ISREG(st.st_mode)) {
             const char *ext = strrchr(entry->d_name, '.');
             if (ext && !strcasecmp(ext, ".png")) {
                 if (!prepare_one(path)) {
-                    closedir(dir);
-                    return false;
+                    ok = false;
+                    break;
                 }
                 ++processed;
                 if (progress && !progress(processed, total)) {
-                    closedir(dir);
-                    return false;
+                    ok = false;
+                    break;
                 }
             }
         }
     }
-    closedir(dir);
-    return true;
+    if (closedir(dir) != 0) ok = false;
+    return ok;
 }
-
 
 static bool delete_cached_xyz(const char *root, unsigned depth, unsigned &deleted) {
     if (depth > 12) return true;
@@ -291,7 +302,8 @@ extern "C" int off_delete_image_cache(const char *game_dir, unsigned *deleted) {
 extern "C" int off_prepare_image_cache(const char *game_dir,
                                         OffPreprocessProgress progress) {
     if (!game_dir || !*game_dir) return 0;
-    const unsigned total = count_pngs(game_dir, 0);
+    unsigned total = 0;
+    if (!count_pngs(game_dir, 0, total)) return 0;
     unsigned processed = 0;
     if (progress && !progress(0, total)) return 0;
     if (!scan_directory(game_dir, 0, progress, total, processed)) return 0;
