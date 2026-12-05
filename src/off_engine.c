@@ -122,7 +122,7 @@ static int load_map(const char *path, OffMap *m) {
                     }
                     if(ex>=0 && ey>=0 && m->event_count<128) {
                         OffEvent *ev=&m->events[m->event_count++];
-                        ev->x=ex; ev->y=ey; strncpy(ev->name,ename,sizeof(ev->name)-1);
+                        ev->x=ex; ev->y=ey; snprintf(ev->name,sizeof(ev->name),"%s",ename);
                     }
                 }
             }
@@ -222,7 +222,7 @@ static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t
                         q=fend;
                     }
                     if((int)rec==wanted && name[0]){
-                        strncpy(out,name,cap-1); out[cap-1]=0; free(b); return 1;
+                        snprintf(out,cap,"%s",name); free(b); return 1;
                     }
                 }
             }
@@ -484,7 +484,8 @@ int off_engine_run(const char *game_dir) {
         if(player_y>=map.height) player_y=map.height-1;
         cx=map.width>25 ? player_x-12 : 0;
         cy=map.height>15 ? player_y-7 : 0;
-        if(cx<0)cx=0; if(cy<0)cy=0;
+        if(cx<0)cx=0;
+        if(cy<0)cy=0;
         if(cx>map.width-25)cx=map.width>25?map.width-25:0;
         if(cy>map.height-15)cy=map.height>15?map.height-15:0;
         while(app_loop()) {
@@ -495,12 +496,14 @@ int off_engine_run(const char *game_dir) {
             if(k&KEY_DOWN) player_y++;
             if(k&KEY_UP) player_y--;
             if(k&KEY_X) { if(chip)gfx_image_free(chip); chip=0; map_free(&map); map_id++; break; }
-            if(player_x<0)player_x=0; if(player_y<0)player_y=0;
+            if(player_x<0)player_x=0;
+            if(player_y<0)player_y=0;
             if(player_x>=map.width)player_x=map.width-1;
             if(player_y>=map.height)player_y=map.height-1;
             cx=map.width>25 ? player_x-12 : 0;
             cy=map.height>15 ? player_y-7 : 0;
-            if(cx<0)cx=0; if(cy<0)cy=0;
+            if(cx<0)cx=0;
+        if(cy<0)cy=0;
             if(cx>map.width-25)cx=map.width>25?map.width-25:0;
             if(cy>map.height-15)cy=map.height>15?map.height-15:0;
             draw_map(&map,chip,cx,cy,player_x,player_y);
