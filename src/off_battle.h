@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define OFF_BATTLE_MAX_ACTORS 32
+#define OFF_BATTLE_MAX_SKILLS 256
+#define OFF_BATTLE_MAX_ITEMS 256
+#define OFF_BATTLE_MAX_STATES 32
 #define OFF_BATTLE_MAX_ENEMIES 256
 #define OFF_BATTLE_MAX_TROOPS 256
 #define OFF_BATTLE_MAX_MEMBERS 8
@@ -21,13 +25,40 @@ typedef struct {
 } OffBattleMember;
 
 typedef struct {
+    int id, initial_level, final_level;
+    char name[64], character[64];
+} OffBattleActor;
+
+typedef struct {
+    int id, type, scope, sp_cost, power, hit, animation_id;
+    int affect_hp, affect_sp, affect_attack, affect_defense, affect_spirit, affect_agility;
+    char name[64], description[128];
+} OffBattleSkill;
+
+typedef struct {
+    int id, type, uses, price, recover_hp, recover_hp_rate, recover_sp, recover_sp_rate;
+    int skill_id, state_chance, ko_only;
+    char name[64], description[128];
+} OffBattleItem;
+
+typedef struct {
+    int id, restriction, priority, hold_turn, auto_release_prob;
+    char name[64];
+} OffBattleState;
+
+typedef struct {
     int id, member_count;
     char name[64];
     OffBattleMember members[OFF_BATTLE_MAX_MEMBERS];
 } OffBattleTroop;
 
 typedef struct {
+    int actor_count, skill_count, item_count, state_count;
     int enemy_count, troop_count;
+    OffBattleActor actors[OFF_BATTLE_MAX_ACTORS];
+    OffBattleSkill skills[OFF_BATTLE_MAX_SKILLS];
+    OffBattleItem items[OFF_BATTLE_MAX_ITEMS];
+    OffBattleState states[OFF_BATTLE_MAX_STATES];
     OffBattleEnemy enemies[OFF_BATTLE_MAX_ENEMIES];
     OffBattleTroop troops[OFF_BATTLE_MAX_TROOPS];
 } OffBattleDatabase;
