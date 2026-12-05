@@ -137,6 +137,7 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
 #include "off_preprocess_banner.h"
 GfxImage *prep_banner_image = nullptr;
 bool prep_banner_loaded = false;
+unsigned long long prep_started_ms = 0;
 void prep_banner_begin() {
     if (prep_banner_loaded) return;
     prep_banner_loaded = true;
@@ -151,31 +152,87 @@ void prep_banner_begin() {
     }
 }
 int off_aurora_preprocess_progress(unsigned current, unsigned total) {
-    if (current && current != total && (current & 7u) != 0u) return 1;
     prep_banner_begin();
+    const unsigned long long now = sys_millis();
+    if (!prep_started_ms) prep_started_ms = now ? now : 1;
+    const unsigned percent = total ? (current > total ? 100u : current * 100u / total) : 100u;
+    const unsigned long long elapsed = now >= prep_started_ms ? now - prep_started_ms : 0;
+    unsigned long long remaining = 0;
+    if (current > 0 && total > current)
+        remaining = (elapsed * (total - current)) / current;
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
     if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 8));
     if (prep_banner_image) gfx_image_scaled(SCREEN_BOTTOM, prep_banner_image, 0, 0, 320, 192);
-    gfx_rect(SCREEN_BOTTOM, 10, 199, 300, 31, RGB(0, 0, 0));
-    gfx_print(SCREEN_BOTTOM, 16, 202, FONT_BOLD, COLOR_WHITE, "PREPARING OFF");
-    const unsigned percent = total ? (current > total ? 100u : current * 100u / total) : 0u;
-    gfx_print(SCREEN_BOTTOM, 266, 202, FONT_SMALL, COLOR_WHITE, "%u%%", percent);
-    gfx_rect(SCREEN_BOTTOM, 12, 220, 296, 6, RGB(64, 64, 64));
-    const int width = static_cast<int>((296u * percent) / 100u);
-    if (width > 0) gfx_rect(SCREEN_BOTTOM, 12, 220, width, 6, RGB(230, 230, 230));
+    gfx_rect(SCREEN_BOTTOM, 8, 194, 304, 42, RGB(0, 0, 0));
+    gfx_print(SCREEN_BOTTOM, 14, 197, FONT_BOLD, COLOR_WHITE, "BUILDING IMAGE PATCH");
+    gfx_print(SCREEN_BOTTOM, 14, 211, FONT_SMALL, COLOR_WHITE,
+              "%u / %u images", current, total);
+    gfx_print(SCREEN_BOTTOM, 250, 211, FONT_SMALL, COLOR_WHITE, "%u%%", percent);
+    gfx_rect(SCREEN_BOTTOM, 14, 228, 292, 7, RGB(64, 64, 64));
+    const int width = static_cast<int>((292u * percent) / 100u);
+    if (width > 0) gfx_rect(SCREEN_BOTTOM, 14, 228, width, 7, RGB(230, 230, 230));
+    if (current == 0) {
+        gfx_print(SCREEN_BOTTOM, 14, 240, FONT_SMALL, COLOR_GRAY, "Estimating time...");
+    } else if (current >= total) {
+        gfx_print(SCREEN_BOTTOM, 14, 240, FONT_SMALL, COLOR_WHITE, "Finishing...");
+    } else {
+        const unsigned long long seconds = (remaining + 999u) / 1000u;
+        gfx_print(SCREEN_BOTTOM, 14, 240, FONT_SMALL, COLOR_GRAY,
+                  "About %llu:%02llu remaining", seconds / 60u, seconds % 60u);
+    }
     return app_loop() ? 1 : 0;
 }
+
 void prep_banner_end() {
     if (prep_banner_image) gfx_image_free(prep_banner_image);
     prep_banner_image = nullptr;
     prep_banner_loaded = false;
+    prep_started_ms = 0;
 }
 
-/* Small native AuroraOS patch manager shown before the game starts. */
+/* The marker lives beside the OFF data and records a completed image patch. */
+std::string off_patch_marker(const char *game_dir) {
+    return std::string(game_dir) + "/install.txt";
+}
+bool off_patch_is_installed(const char *game_dir) {
+    FILE *f = std::fopen(off_patch_marker(game_dir).c_str(), "rb");
+    if (!f) return false;
+    std::fclose(f);
+    return true;
+}
+bool off_patch_write_marker(const char *game_dir) {
+    FILE *f = std::fopen(off_patch_marker(game_dir).c_str(), "wb");
+    if (!f) return false;
+    const char text[] = "OFF image patch installed\\n";
+    const bool ok = std::fwrite(text, 1, sizeof(text) - 1, f) == sizeof(text) - 1;
+    const bool closed = std::fclose(f) == 0;
+    return ok && closed;
+}
+void off_patch_remove_marker(const char *game_dir) {
+    std::remove(off_patch_marker(game_dir).c_str());
+}
+
+/* First install opens the options. Later boots let A open this menu. */
+bool off_patch_boot_menu_requested(bool installed) {
+    if (!installed) return true;
+    while (app_loop()) {
+        const uint32_t keys = hid_keys_down();
+        gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
+        gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
+        gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
+        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH INSTALLED");
+        gfx_print(SCREEN_BOTTOM, 14, 52, FONT_REGULAR, COLOR_WHITE, "START: PLAY OFF");
+        gfx_print(SCREEN_BOTTOM, 14, 86, FONT_REGULAR, COLOR_AURORA, "A: PATCH MENU");
+        if (keys & KEY_A) return true;
+        if (keys & (KEY_START | KEY_B)) return false;
+    }
+    return false;
+}
+
 int off_patch_manager_menu() {
     int selected = 0;
-    const char *items[] = {"START OFF", "REBUILD IMAGE PATCH", "DELETE IMAGE PATCH"};
+    const char *items[] = {"START OFF", "BUILD IMAGE PATCH", "DELETE IMAGE PATCH"};
     while (app_loop()) {
         const uint32_t keys = hid_keys_down();
         if (keys & KEY_UP) selected = (selected + 2) % 3;
@@ -183,10 +240,8 @@ int off_patch_manager_menu() {
         gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
         gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
         gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH MANAGER");
-        gfx_print(SCREEN_TOP, 16, 94, FONT_SMALL, COLOR_GRAY,
-                  "Lossless cache files are stored beside game assets.");
-        gfx_print(SCREEN_BOTTOM, 14, 16, FONT_BOLD, COLOR_WHITE, "PATCH OPTIONS");
+        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH");
+        gfx_print(SCREEN_BOTTOM, 14, 16, FONT_BOLD, COLOR_WHITE, "OFF OPTIONS");
         for (int i = 0; i < 3; ++i)
             gfx_print(SCREEN_BOTTOM, 18, 56 + i * 34, FONT_REGULAR,
                       i == selected ? COLOR_WHITE : COLOR_GRAY,
@@ -207,9 +262,9 @@ bool off_confirm_delete_patch() {
         gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
         gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "DELETE IMAGE PATCH");
         gfx_print(SCREEN_BOTTOM, 12, 28, FONT_REGULAR, COLOR_WHITE,
-                  "Remove generated .XYZ cache files?");
+                  "Remove the generated image patch?");
         gfx_print(SCREEN_BOTTOM, 12, 62, FONT_SMALL, COLOR_GRAY,
-                  "Original PNGs and save files are kept.");
+                  "Original PNGs and save files stay untouched.");
         gfx_print(SCREEN_BOTTOM, 12, 112, FONT_REGULAR, COLOR_WHITE,
                   "A: DELETE     B: CANCEL");
         if (keys & KEY_A) return true;
@@ -224,7 +279,7 @@ void off_show_patch_result(const char *message) {
         gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
         gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
         gfx_print(SCREEN_TOP, 16, 18, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "PATCH MANAGER");
+        gfx_print(SCREEN_TOP, 16, 62, FONT_REGULAR, COLOR_GRAY, "IMAGE PATCH");
         gfx_print(SCREEN_BOTTOM, 12, 46, FONT_REGULAR, COLOR_WHITE, "%s", message);
         gfx_print(SCREEN_BOTTOM, 12, 210, FONT_SMALL, COLOR_GRAY, "PRESS A TO CONTINUE");
         if (keys & KEY_A) return;
@@ -544,40 +599,45 @@ extern "C" int off_easyrpg_application_main(void) {
     system_path = app_dir();
     save_path = game_dir;
 
-    /* The patch manager only touches our generated XYZ1 cache files.
-       Start reuses valid caches; rebuild clears them and regenerates them. */
     bool launch_game = false;
+    bool enter_menu = off_patch_boot_menu_requested(off_patch_is_installed(game_dir));
     while (!launch_game && app_loop()) {
+        if (!enter_menu) { launch_game = true; break; }
         const int action = off_patch_manager_menu();
         if (action == 2) {
             if (off_confirm_delete_patch()) {
                 unsigned deleted = 0;
                 const bool ok = off_delete_image_cache(game_dir, &deleted) != 0;
+                off_patch_remove_marker(game_dir);
                 char result[96];
-                if (ok) std::snprintf(result, sizeof(result), "Deleted %u generated cache files.", deleted);
-                else std::snprintf(result, sizeof(result), "Some cache files could not be removed.");
+                if (ok) std::snprintf(result, sizeof(result), "Deleted %u image cache files.", deleted);
+                else std::snprintf(result, sizeof(result), "Some image cache files could not be removed.");
                 off_show_patch_result(result);
             }
+            enter_menu = true;
             continue;
         }
         if (action == 1) {
-            unsigned deleted = 0;
-            if (!off_delete_image_cache(game_dir, &deleted)) {
-                off_show_patch_result("Could not clear all generated cache files.");
+            prep_started_ms = 0;
+            if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
+                prep_banner_end();
+                off_show_patch_result("Image patch build was interrupted.");
+                enter_menu = true;
                 continue;
             }
+            prep_banner_end();
+            if (!off_patch_write_marker(game_dir)) {
+                off_show_patch_result("Patch built, but install.txt could not be written.");
+                enter_menu = true;
+                continue;
+            }
+            off_show_patch_result("Image patch built successfully.");
+            enter_menu = true;
+            continue;
         }
         launch_game = true;
     }
     if (!launch_game) return 0;
-
-    /* Start prepares missing/outdated caches. Rebuild first removed existing
-       generated caches, so this performs a clean patch pass with visible progress. */
-    if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
-        prep_banner_end();
-        return 0;
-    }
-    prep_banner_end();
 
     retro_set_environment(environment);
     retro_set_video_refresh(video_refresh);
