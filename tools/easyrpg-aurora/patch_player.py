@@ -23,7 +23,7 @@ else:
 
 header = filefinder_h.read_text(encoding="utf-8")
 old_types = 'constexpr const auto IMG_TYPES = Utils::MakeSvArray(".bmp", ".png", ".xyz");'
-new_types = 'constexpr const auto IMG_TYPES = Utils::MakeSvArray(".xyz", ".bmp", ".png");'
+new_types = 'constexpr const auto IMG_TYPES = Utils::MakeSvArray(".bmp", ".xyz", ".png");'
 if header.count(new_types) == 1:
     print("XYZ image cache sidecars already prioritized")
 elif header.count(old_types) == 1:
