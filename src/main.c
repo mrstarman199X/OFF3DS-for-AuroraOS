@@ -56,6 +56,7 @@ static int is_off_asset_directory(const char *name) {
 }
 
 static void add_project(const char *path);
+static int safe_relative_path(const char *path);
 
 /* The app can index raw OFF folders on first launch. The converter script
    writes the same format during package creation, but this lets a user copy
