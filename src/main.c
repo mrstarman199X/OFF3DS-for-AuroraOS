@@ -55,6 +55,44 @@ static int is_off_asset_directory(const char *name) {
     return 0;
 }
 
+static int safe_relative_path(const char *path) {
+    const char *p = path;
+    if (!path || !*path || path[0] == '/' || path[0] == '\\') return 0;
+    while (*p) {
+        const char *start = p;
+        while (*p && *p != '/' && *p != '\\') ++p;
+        if (p - start == 2 && start[0] == '.' && start[1] == '.') return 0;
+        if (*p) ++p;
+    }
+    return 1;
+}
+
+static int load_project_index(const char *base) {
+    char index_path[OFF_PATH_CAP];
+    char relative[OFF_PATH_CAP];
+    FILE *fp;
+    if (snprintf(index_path, sizeof(index_path), "%s/OFF_TRANSLATIONS.idx", base) >=
+        (int)sizeof(index_path)) return 0;
+    fp = fopen(index_path, "rb");
+    if (!fp) return 0;
+    project_count = 0;
+    while (fgets(relative, sizeof(relative), fp) && project_count < OFF_MAX_PROJECTS) {
+        size_t n = strlen(relative);
+        char full[OFF_PATH_CAP];
+        while (n && (relative[n - 1] == '\\n' || relative[n - 1] == '\\r'))
+            relative[--n] = 0;
+        if (!n || !safe_relative_path(relative)) continue;
+        if (strcmp(relative, ".") == 0) {
+            add_project(base);
+        } else if (snprintf(full, sizeof(full), "%s/%s", base, relative) <
+                   (int)sizeof(full) && valid_game(full)) {
+            add_project(full);
+        }
+    }
+    fclose(fp);
+    return project_count > 0;
+}
+
 static void add_project(const char *path) {
     int i;
     if (project_count >= OFF_MAX_PROJECTS) return;
@@ -114,7 +152,10 @@ int off_choose_game_directory(char *out, size_t cap) {
     /* OFF-specific signature check: this is not a general RPG Maker launcher. */
     if (!base || !out || cap == 0 || !valid_off_root(base)) return 0;
     project_count = 0;
-    scan_projects(base, 0);
+    /* The OFF converter writes this index once, avoiding a recursive SD-card
+       directory walk on every launch. Old data sets retain the scan fallback. */
+    if (!load_project_index(base))
+        scan_projects(base, 0);
     if (project_count == 0) return 0;
     qsort(project_paths, (size_t)project_count, sizeof(project_paths[0]),
           compare_paths);
