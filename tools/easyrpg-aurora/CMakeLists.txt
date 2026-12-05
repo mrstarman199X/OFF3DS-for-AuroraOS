@@ -43,7 +43,9 @@ add_subdirectory("${OFF_ROOT}/vendor/easyrpg-player" "${CMAKE_BINARY_DIR}/easyrp
 target_compile_definitions(retro_common PRIVATE SWITCH=1)
 
 target_sources(EasyRPG_Player PRIVATE
-  "${OFF_ROOT}/src/platform/aurora/easyrpg_frontend.cpp")
+  "${OFF_ROOT}/src/platform/aurora/easyrpg_frontend.cpp"
+  "${OFF_ROOT}/src/platform/aurora/off_preprocess.cpp")
+target_link_libraries(EasyRPG_Player PRIVATE PNG::PNG ZLIB::ZLIB)
 target_include_directories(EasyRPG_Player PRIVATE
   "${AURORA_SDK}/include"
   "${OFF_ROOT}/vendor/easyrpg-player/builds/libretro/libretro-common/include")
