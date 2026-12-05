@@ -8,6 +8,8 @@
 #include <string.h>
 #include <dirent.h>
 
+extern int off_cpp_runtime_probe(void);
+
 static int file_exists(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
