@@ -42,15 +42,21 @@ static bool prepare_one(const char *png_path) {
     uint8_t *payload = nullptr;
     uint8_t *compressed = nullptr;
     bool success = false;
+    png_uint_32 width = 0, height = 0;
+    int depth = 0, color = 0;
+    palette = nullptr;
+    palette_count = 0;
+    size_t pixel_bytes = 0, payload_bytes = 0;
+    uLongf compressed_size = 0;
 
     if (setjmp(png_jmpbuf(png))) goto cleanup;
     png_init_io(png, input);
     png_read_info(png, info);
 
-    png_uint_32 width = png_get_image_width(png, info);
-    png_uint_32 height = png_get_image_height(png, info);
-    int depth = png_get_bit_depth(png, info);
-    int color = png_get_color_type(png, info);
+    width = png_get_image_width(png, info);
+    height = png_get_image_height(png, info);
+    depth = png_get_bit_depth(png, info);
+    color = png_get_color_type(png, info);
     if (!width || !height || width > 65535 || height > 65535 ||
         depth != 8 || color != PNG_COLOR_TYPE_PALETTE ||
         (uint64_t)width * height > 16u * 1024u * 1024u)
@@ -66,8 +72,8 @@ static bool prepare_one(const char *png_path) {
     png_read_update_info(png, info);
     if (png_get_rowbytes(png, info) != width) goto cleanup;
 
-    const size_t pixel_bytes = (size_t)width * (size_t)height;
-    const size_t payload_bytes = 768u + pixel_bytes;
+    pixel_bytes = (size_t)width * (size_t)height;
+    payload_bytes = 768u + pixel_bytes;
     pixels = (uint8_t *)malloc(pixel_bytes);
     rows = (png_bytep *)malloc((size_t)height * sizeof(png_bytep));
     payload = (uint8_t *)calloc(payload_bytes, 1);
@@ -85,7 +91,7 @@ static bool prepare_one(const char *png_path) {
     }
     memcpy(payload + 768, pixels, pixel_bytes);
 
-    uLongf compressed_size = compressBound((uLong)payload_bytes);
+    compressed_size = compressBound((uLong)payload_bytes);
     compressed = (uint8_t *)malloc((size_t)compressed_size);
     if (!compressed) goto cleanup;
     if (compress2(compressed, &compressed_size, payload,
