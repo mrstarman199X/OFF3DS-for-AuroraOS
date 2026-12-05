@@ -29,13 +29,6 @@ jobs:
         shell: bash
         run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
 
-      - name: Enable freestanding C++ modules in AuroraOS SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd AuroraOS
-          python3 ../tools/enable_aurora_cpp.py
-
       - name: Compile runner and assemble SD package
         shell: bash
         run: |
