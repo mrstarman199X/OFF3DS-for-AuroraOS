@@ -236,17 +236,23 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
         const int max_hp = std::max(1, actor.MaxHpValue());
         const int competence = std::max(0, actor.GetSp());
         const int max_competence = std::max(1, actor.MaxSpValue());
-        gfx_print(SCREEN_BOTTOM, text_x, y + 30, FONT_SMALL, paper,
-                  "Health %d/%d", hp, max_hp);
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 47, 78, 5, RGB(55, 48, 45));
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 47,
-                 78 * std::min(hp, max_hp) / max_hp, 5, RGB(166, 65, 58));
-        gfx_print(SCREEN_BOTTOM, text_x, y + 58, FONT_SMALL, paper,
-                  "Competence %d/%d", competence, max_competence);
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 75, 78, 5, RGB(55, 48, 45));
-        gfx_rect(SCREEN_BOTTOM, text_x, y + 75,
+        /* Keep the full stat names readable on the narrow 3DS party cards:
+           labels and numeric values get separate rows instead of overflowing
+           the card when an actor has four-digit values. */
+        gfx_print(SCREEN_BOTTOM, text_x, y + 27, FONT_SMALL, muted, "Health");
+        gfx_print(SCREEN_BOTTOM, text_x, y + 38, FONT_SMALL, paper,
+                  "%d/%d", hp, max_hp);
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 50, 78, 4, RGB(55, 48, 45));
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 50,
+                 78 * std::min(hp, max_hp) / max_hp, 4, RGB(166, 65, 58));
+        gfx_print(SCREEN_BOTTOM, text_x, y + 57, FONT_SMALL, muted,
+                  "Competence");
+        gfx_print(SCREEN_BOTTOM, text_x, y + 68, FONT_SMALL, paper,
+                  "%d/%d", competence, max_competence);
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 80, 78, 4, RGB(55, 48, 45));
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 80,
                  78 * std::min(competence, max_competence) / max_competence,
-                 5, RGB(105, 130, 155));
+                 4, RGB(105, 130, 155));
     }
 }
 
