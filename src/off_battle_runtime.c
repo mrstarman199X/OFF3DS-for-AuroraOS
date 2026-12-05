@@ -9,6 +9,7 @@ typedef struct {
     int id, enemy, hp, sp, max_hp, max_sp;
     int atk, def, spi, agi, gauge, defending, alive;
     uint32_t states;
+    int state_turns[32];
 } BattleUnit;
 
 static int clampi(int v,int lo,int hi) { return v<lo?lo:(v>hi?hi:v); }
@@ -61,7 +62,51 @@ static int skill_damage(const BattleUnit *src,const BattleUnit *dst,
     if(damage<0)damage=0;
     return variance(damage,skill->variance);
 }
-static int apply_skill(BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s) {
+static int unit_can_act(const OffBattleDatabase *db,const BattleUnit *u) {
+    int i;
+    for(i=0;i<db->state_count && i<32;i++) {
+        if((u->states & (1u<<i)) && db->states[i].restriction==1)
+            return 0;
+    }
+    return 1;
+}
+static void apply_skill_states(const OffBattleDatabase *db,BattleUnit *dst,
+                               const OffBattleSkill *s) {
+    int i,was_dead=!dst->alive;
+    for(i=0;i<db->state_count && i<32;i++) if(s->state_effects & (1u<<i)) {
+        uint32_t bit=1u<<i;
+        const OffBattleState *state=off_battle_state(db,i+1);
+        if(s->reverse_state_effect) {
+            dst->states |= bit;
+            dst->state_turns[i]=state?state->hold_turn:0;
+        } else {
+            dst->states &= ~bit;
+            dst->state_turns[i]=0;
+        }
+    }
+    if(dst->states & 1u) { dst->hp=0; dst->alive=0; }
+    else if(was_dead) { dst->hp=1; dst->alive=1; }
+}
+static void tick_unit_states(const OffBattleDatabase *db,BattleUnit *u) {
+    int i;
+    for(i=0;i<db->state_count && i<32;i++) if(u->states & (1u<<i)) {
+        const OffBattleState *s=off_battle_state(db,i+1);
+        if(i==1 && u->alive) {
+            int poison=u->max_hp/10;
+            if(poison<1)poison=1;
+            u->hp=clampi(u->hp-poison,0,u->max_hp);
+            if(!u->hp)u->alive=0;
+        }
+        if(u->state_turns[i]>0 && --u->state_turns[i]<=0) {
+            if(s && s->auto_release_prob>0 &&
+               random_between(1,100)<=s->auto_release_prob)
+                u->states &= ~(1u<<i);
+            else if(s && s->hold_turn>0)
+                u->state_turns[i]=s->hold_turn;
+        }
+    }
+}
+static int apply_skill(const OffBattleDatabase *db,BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s) {
     int effect, changed=0;
     if(!s || src->sp<s->sp_cost || !dst || !dst->alive)return 0;
     src->sp-=s->sp_cost;
@@ -77,8 +122,9 @@ static int apply_skill(BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s) 
     if(s->affect_defense) { dst->def=clampi(dst->def-effect,1,9999); changed=1; }
     if(s->affect_spirit) { dst->spi=clampi(dst->spi-effect,1,9999); changed=1; }
     if(s->affect_agility) { dst->agi=clampi(dst->agi-effect,1,9999); changed=1; }
+    apply_skill_states(db,dst,s);
     if(dst->hp==0)dst->alive=0;
-    return changed;
+    return changed || s->state_effects!=0;
 }
 static void draw_bar(int screen,int x,int y,int w,int h,int value,int max) {
     int fill=max>0?(w*clampi(value,0,max))/max:0;
@@ -192,8 +238,8 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                 const OffBattleSkill *s=off_battle_skill(&off_battle_db,actor->skills[skill_index]);
                 if(s && party[0].sp>=s->sp_cost) {
                     selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
-                    if(selected<foe_n)apply_skill(&party[0],&foes[selected],s);
-                    party[0].gauge=0;mode=0;selected=0;
+                    if(selected<foe_n)apply_skill(&off_battle_db,&party[0],&foes[selected],s);
+                    party[0].gauge=0;tick_unit_states(&off_battle_db,&party[0]);mode=0;selected=0;
                 }
             }
         } else if(mode==2) {
@@ -207,19 +253,24 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                     int dmg=basic_damage(&party[0],&foes[selected],crit);
                     foes[selected].hp=clampi(foes[selected].hp-dmg,0,foes[selected].max_hp);
                     if(!foes[selected].hp)foes[selected].alive=0;
-                    party[0].gauge=0;mode=0;selected=0;
+                    party[0].gauge=0;tick_unit_states(&off_battle_db,&party[0]);mode=0;selected=0;
                 }
             }
         }
         for(i=0;i<foe_n && party[0].alive;i++) if(foes[i].alive && foes[i].gauge>=10000) {
             int crit=0,dmg,used_skill=0,j;
+            if(!unit_can_act(&off_battle_db,&foes[i])) {
+                foes[i].gauge=0;
+                tick_unit_states(&off_battle_db,&foes[i]);
+                continue;
+            }
             const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,foes[i].id);
             if(e && e->critical_hit && e->critical_hit_chance>0)
                 crit=random_between(1,e->critical_hit_chance)==1;
             if(e) for(j=0;j<e->action_count;j++) {
                 const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[j].skill_id);
                 if(s && foes[i].sp>=s->sp_cost) {
-                    used_skill=apply_skill(&foes[i],&party[0],s);
+                    used_skill=apply_skill(&off_battle_db,&foes[i],&party[0],s);
                     if(used_skill)break;
                 }
             }
@@ -229,6 +280,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                 if(!party[0].hp)party[0].alive=0;
             }
             foes[i].gauge=0;
+            tick_unit_states(&off_battle_db,&foes[i]);
             party[0].defending=0;
         }
         {
