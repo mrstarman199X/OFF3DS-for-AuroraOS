@@ -9,6 +9,7 @@
 #include "game_battle.h"
 #include "game_message.h"
 #include "window_message.h"
+#include "bitmap.h"
 #include "game_party.h"
 #include "main_data.h"
 #include "player.h"
@@ -145,44 +146,74 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
     gfx_rect_outline(SCREEN_BOTTOM, 3, 3, 314, 234, 2, edge);
 
     if (dialogue) {
-        int sx = message->GetX();
-        int sy = message->GetY();
-        int sw = message->GetWidth();
-        int sh = message->GetHeight();
-        if (sx < 0) { sw += sx; sx = 0; }
-        if (sy < 0) { sh += sy; sy = 0; }
-        if (sx + sw > static_cast<int>(frame_width))
-            sw = static_cast<int>(frame_width) - sx;
-        if (sy + sh > static_cast<int>(frame_height))
-            sh = static_cast<int>(frame_height) - sy;
-        if (sw > 0 && sh > 0 && sw <= 320 && sh <= 240) {
-            /* Fill the touchscreen with the message window itself. This keeps
-               the game's own text, face portrait and choices intact while
-               making the lower screen the dedicated dialogue display. */
-            const auto *bytes = static_cast<const uint8_t *>(frame);
-            uint8_t *fb = gfx_framebuffer(SCREEN_BOTTOM);
-            if (fb) {
-                const uint32_t x_step = static_cast<uint32_t>(
-                    (static_cast<uint64_t>(sw) << 16) / 320u);
-                const uint32_t y_step = static_cast<uint32_t>(
-                    (static_cast<uint64_t>(sh) << 16) / 240u);
-                uint32_t yf = 0;
-                for (int y = 0; y < 240; ++y, yf += y_step) {
-                    const auto *row = reinterpret_cast<const uint32_t *>(
-                        bytes + static_cast<size_t>(sy + (yf >> 16)) * pitch);
-                    uint32_t xf = 0;
-                    for (int x = 0; x < 320; ++x, xf += x_step) {
-                        const uint32_t pixel = row[sx + (xf >> 16)];
-                        const size_t at = (static_cast<size_t>(x) * 240u +
-                                           static_cast<size_t>(239 - y)) * 3u;
-                        fb[at] = static_cast<uint8_t>(pixel);
-                        fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
-                        fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
-                    }
-                }
-                gfx_mark(SCREEN_BOTTOM);
-            }
+        /* Render the actual EasyRPG window object a second time on the
+           touchscreen. Window::Draw stretches only the window background,
+           rebuilds the frame from its 8px borders, and blits the original
+           contents bitmap at native size. This keeps glyphs and faces crisp. */
+        static Window bottom_window;
+        static BitmapRef bottom_canvas = Bitmap::Create(320, 240, false);
+        static bool hidden_from_scene = false;
+        if (!hidden_from_scene) {
+            bottom_window.SetVisible(false);
+            hidden_from_scene = true;
         }
+
+        bottom_window.SetX(0);
+        bottom_window.SetY(0);
+        bottom_window.SetWidth(320);
+        bottom_window.SetHeight(240);
+        bottom_window.SetWindowskin(message->GetWindowskin());
+        bottom_window.SetStretch(message->GetStretch());
+        bottom_window.SetFont(message->GetFont());
+        bottom_window.SetContents(message->GetContents());
+        bottom_window.SetBorderX(message->GetBorderX());
+        bottom_window.SetBorderY(message->GetBorderY());
+        bottom_window.SetOx(message->GetOx());
+        bottom_window.SetOy(message->GetOy());
+        bottom_window.SetOpacity(message->GetOpacity());
+        bottom_window.SetFrameOpacity(message->GetFrameOpacity());
+        bottom_window.SetBackOpacity(message->GetBackOpacity());
+        bottom_window.SetContentsOpacity(message->GetContentsOpacity());
+        bottom_window.SetBackgroundAlpha(message->GetBackgroundAlpha());
+        bottom_window.SetBackgroundPreserveTransparentColor(
+            message->GetBackgroundPreserveTransparentColor());
+        bottom_window.SetCursorRect(message->GetCursorRect());
+        bottom_window.SetActive(message->GetActive());
+        bottom_window.SetPause(message->GetPause());
+        bottom_window.SetUpArrow(message->GetUpArrow());
+        bottom_window.SetDownArrow(message->GetDownArrow());
+        bottom_window.SetLeftArrow(message->GetLeftArrow());
+        bottom_window.SetRightArrow(message->GetRightArrow());
+        bottom_window.SetAnimateArrows(message->GetAnimateArrows());
+
+        bottom_canvas->Clear();
+        bottom_window.Update();
+        bottom_window.Draw(*bottom_canvas);
+
+        /* AuroraOS framebuffer is column-major BGR24. EasyRPG's bitmap is
+           row-major XRGB8888, so convert once while writing the final screen. */
+        const auto *pixels = static_cast<const uint32_t *>(bottom_canvas->pixels());
+        const size_t source_pitch = static_cast<size_t>(bottom_canvas->pitch()) /
+                                    sizeof(uint32_t);
+        uint8_t *fb = gfx_framebuffer(SCREEN_BOTTOM);
+        if (pixels && fb) {
+            for (int x = 0; x < 320; ++x) {
+                for (int y = 0; y < 240; ++y) {
+                    const uint32_t pixel = pixels[static_cast<size_t>(y) *
+                                                  source_pitch + x];
+                    const size_t at = (static_cast<size_t>(x) * 240u +
+                                       static_cast<size_t>(239 - y)) * 3u;
+                    fb[at] = static_cast<uint8_t>(pixel);
+                    fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+                    fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+                }
+            }
+            gfx_mark(SCREEN_BOTTOM);
+        }
+        (void)frame;
+        (void)frame_width;
+        (void)frame_height;
+        (void)pitch;
         return;
     }
 
@@ -216,7 +247,7 @@ void draw_bottom_message_window(const void *frame, unsigned frame_width,
 
         const std::string face(actor.GetFaceName());
         if (!face.empty()) {
-            const std::string path = std::string(app_dir()) + "/FaceSet/" + face + ".png";
+            const std::string path = std::string(save_path ? save_path : app_dir()) + "/FaceSet/" + face + ".png";
             if (face_paths[i] != path) {
                 if (face_images[i]) gfx_image_free(face_images[i]);
                 face_images[i] = gfx_image_load(path.c_str());
