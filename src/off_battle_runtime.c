@@ -108,7 +108,8 @@ static void tick_unit_states(const OffBattleDatabase *db,BattleUnit *u) {
 }
 static int apply_skill(const OffBattleDatabase *db,BattleUnit *src,BattleUnit *dst,const OffBattleSkill *s) {
     int effect, changed=0;
-    if(!s || src->sp<s->sp_cost || !dst || !dst->alive)return 0;
+    if(!s || src->sp<s->sp_cost || !dst ||
+       (!dst->alive && !(s->state_effects&1u && !s->reverse_state_effect)))return 0;
     src->sp-=s->sp_cost;
     if(s->hit>0 && random_between(1,100)>s->hit) return 1;
     effect=skill_damage(src,dst,s);
