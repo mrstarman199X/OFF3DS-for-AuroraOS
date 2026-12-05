@@ -32,6 +32,9 @@ typedef struct {
     OffBattleTroop troops[OFF_BATTLE_MAX_TROOPS];
 } OffBattleDatabase;
 
+extern OffBattleDatabase off_battle_db;
+extern int off_battle_db_valid;
+
 /* Loads the RPG Maker 2003 combat database directly from RPG_RT.ldb. */
 int off_battle_database_load(const char *game_dir, OffBattleDatabase *out);
 const OffBattleEnemy *off_battle_enemy(const OffBattleDatabase *db, int id);
