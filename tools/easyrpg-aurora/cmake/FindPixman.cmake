@@ -1,0 +1,8 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PIXMAN REQUIRED IMPORTED_TARGET pixman-1)
+if(NOT TARGET PIXMAN::PIXMAN)
+  add_library(PIXMAN::PIXMAN INTERFACE IMPORTED GLOBAL)
+  target_link_libraries(PIXMAN::PIXMAN INTERFACE PkgConfig::PIXMAN)
+endif()
+set(Pixman_FOUND TRUE)
+set(PIXMAN_FOUND TRUE)

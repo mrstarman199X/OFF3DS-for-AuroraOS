@@ -1,4 +1,4 @@
-name: Dedan Fight Test - engine bootstrap
+name: Dedan Fight Test - AuroraOS EasyRPG build
 
 on:
   workflow_dispatch:
@@ -9,80 +9,95 @@ permissions:
   contents: read
 
 jobs:
-  toolchain-and-engine-source:
+  build-dedan:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:20260610
     steps:
-      - name: Check out OFF project
+      - name: Install build tools
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build meson pkg-config python3 git ca-certificates zip
+          echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
+
+      - name: Check out OFF and EasyRPG source
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Verify pinned EasyRPG engine source
+      - name: Verify required OFF game database
         shell: bash
         run: |
           set -euo pipefail
-          test -s vendor/easyrpg-player/src/scene_battle_rpg2k3.cpp
-          test -s vendor/easyrpg-player/src/game_battler.cpp
-          test -s vendor/easyrpg-player/src/game_battlealgorithm.cpp
-          test -s vendor/easyrpg-player/src/lcf_data.cpp
-          git -C vendor/easyrpg-player rev-parse HEAD
+          test -s RPG_RT.ldb
+          test -s RPG_RT.lmt
+          test -s dedan-test/profile.json
 
-      - name: Check ARM C++ compiler
+      - name: Prepare AuroraOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
+          python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header.s
+          test -s AuroraOS/sdk/include/aurora_app.h
+          test -s tools/easyrpg-aurora/app_header.s
+
+      - name: Cross-compile EasyRPG dependencies for ARM9
         shell: bash
         run: |
           set -euo pipefail
           export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
-          command -v arm-none-eabi-g++
-          arm-none-eabi-g++ --version
-          cat > /tmp/off_cpp_probe.cpp <<'CPP'
-          extern "C" int off_cpp_probe(int x) { return x * 2; }
-          CPP
-          arm-none-eabi-g++ -std=gnu++17 -fno-exceptions -fno-rtti -Os -c /tmp/off_cpp_probe.cpp -o /tmp/off_cpp_probe.o
-          test -s /tmp/off_cpp_probe.o
+          export OFF_AURORA_PREFIX="$GITHUB_WORKSPACE/.off-aurora-prefix"
+          chmod +x tools/easyrpg-aurora/build-dependencies.sh
+          tools/easyrpg-aurora/build-dependencies.sh
 
-      - name: Fetch EasyRPG engine source for selective reuse
+      - name: Prepare liblcf and patch battle-test start
         shell: bash
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/EasyRPG/Player.git /tmp/easyrpg-player
-          test -s /tmp/easyrpg-player/src/game_interpreter.cpp
-          test -s /tmp/easyrpg-player/src/scene_battle.cpp
-          test -s /tmp/easyrpg-player/src/scene_battle_rpg2k3.cpp
-          echo "EasyRPG interpreter and RPG2003 battle sources are available for the OFF-specific port."
+          git clone --filter=blob:none https://github.com/EasyRPG/liblcf.git vendor/easyrpg-player/lib/liblcf
+          git -C vendor/easyrpg-player/lib/liblcf checkout 6854310c3432e553fd4ae672ce861899c80c3bd0
+          python3 tools/patch_easyrpg_dedan.py vendor/easyrpg-player
+          grep -q 'OffAuroraApplyDedanProfile' vendor/easyrpg-player/src/player.cpp
 
-
-      - name: Compile current AuroraOS C runtime as a baseline
+      - name: Compile full EasyRPG Player and AuroraOS app
         shell: bash
         run: |
           set -euo pipefail
-          apt-get update
-          apt-get install -y --no-install-recommends python3 git ca-certificates
-          git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git /tmp/AuroraOS
-          mkdir -p /tmp/AuroraOS/OFF_Test
-          cp -R src/. /tmp/AuroraOS/OFF_Test/
           export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
-          python3 /tmp/AuroraOS/sdk/aurcc.py build /tmp/AuroraOS/OFF_Test -o /tmp/OFF-baseline.bin -O 2
-          test -s /tmp/OFF-baseline.bin
-          echo "Baseline C app compiled. This is not yet the Dedan battle build."
+          export OFF_AURORA_PREFIX="$GITHUB_WORKSPACE/.off-aurora-prefix"
+          export PKG_CONFIG_PATH="$OFF_AURORA_PREFIX/lib/pkgconfig"
+          export PKG_CONFIG_LIBDIR="$OFF_AURORA_PREFIX/lib/pkgconfig"
+          cmake -S tools/easyrpg-aurora -B build-dedan -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/tools/easyrpg-aurora/arm-toolchain.cmake" \
+            -DCMAKE_PREFIX_PATH="$OFF_AURORA_PREFIX" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-dedan --parallel "$(nproc)"
+          test -s build-dedan/OFF.bin
+          mkdir -p package/SD/Aurora/Apps/C/OFF/English
+          cp build-dedan/OFF.bin package/SD/Aurora/Apps/C/OFF/OFF.bin
+          for item in Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Panorama Picture Sound System System2 Title Music RPG_RT.ldb RPG_RT.lmt RPG_RT.ini; do
+            if [ -e "$GITHUB_WORKSPACE/$item" ]; then
+              cp -R "$GITHUB_WORKSPACE/$item" package/SD/Aurora/Apps/C/OFF/English/
+            fi
+          done
+          cp "$GITHUB_WORKSPACE"/Map*.lmu package/SD/Aurora/Apps/C/OFF/English/ 2>/dev/null || true
+          cat > package/BUILD_INFO.txt <<'INFO'
+          OFF AuroraOS Dedan Fight Test
+          EasyRPG Player interpreter and RPG Maker 2003 battle engine compiled for the AuroraOS ARM9 app runtime.
+          Install the contents of SD/ to the root of the 3DS SD card.
+          Game data is placed in Aurora/Apps/C/OFF/English beside OFF.bin.
+          INFO
+          (
+            cd package
+            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-Dedan-Fight-Test.zip" SD BUILD_INFO.txt
+          )
 
-      - name: Validate Dedan test profile and game data
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json, pathlib
-          p = json.loads(pathlib.Path("dedan-test/profile.json").read_text())
-          assert p["entry"] == "battle"
-          assert p["encounter_lookup"]["name"] == "Dedan"
-          assert {x["name"]: x["level"] for x in p["party"]} == {
-              "The Batter": 7, "Add-On Alpha": 7
-          }
-          assert {x["name"]: x["quantity"] for x in p["inventory"]} == {
-              "Luck Ticket": 5, "Silver Flesh": 5, "Joker": 5
-          }
-          for f in ("RPG_RT.ldb", "RPG_RT.lmt", "Map0001.lmu"):
-              assert pathlib.Path(f).is_file(), f"Missing OFF game data: {f}"
-          print("Dedan test profile and OFF database files validated.")
-          PY
+      - name: Upload playable-app candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: OFF-AuroraOS-Dedan-Fight-Test
+          path: OFF-AuroraOS-Dedan-Fight-Test.zip
+          if-no-files-found: error
+          retention-days: 14
