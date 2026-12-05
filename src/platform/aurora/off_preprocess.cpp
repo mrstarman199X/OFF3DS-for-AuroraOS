@@ -42,7 +42,7 @@ static bool prepare_one(const char *png_path) {
             if (readable && !memcmp(header, "XYZ1", 4) &&
                 cached_width > 0 && cached_height > 0 &&
                 cached_width <= 65535 && cached_height <= 65535)
-                return false;
+                return true;
         }
     }
     if (snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", xyz_path) >= (int)sizeof(tmp_path))
@@ -200,7 +200,10 @@ static bool scan_directory(const char *root, unsigned depth,
         } else if (S_ISREG(st.st_mode)) {
             const char *ext = strrchr(entry->d_name, '.');
             if (ext && !strcasecmp(ext, ".png")) {
-                prepare_one(path);
+                if (!prepare_one(path)) {
+                    closedir(dir);
+                    return false;
+                }
                 ++processed;
                 if (progress && !progress(processed, total)) {
                     closedir(dir);
@@ -272,6 +275,7 @@ extern "C" int off_prepare_image_cache(const char *game_dir,
     unsigned processed = 0;
     if (progress && !progress(0, total)) return 0;
     if (!scan_directory(game_dir, 0, progress, total, processed)) return 0;
+    if (processed != total) return 0;
     if (progress && !progress(total, total)) return 0;
     return 1;
 }
