@@ -40,6 +40,21 @@ jobs:
           test -s /tmp/easyrpg-player/src/scene_battle_rpg2k3.cpp
           echo "EasyRPG interpreter and RPG2003 battle sources are available for the OFF-specific port."
 
+
+      - name: Compile current AuroraOS C runtime as a baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends python3 git ca-certificates
+          git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git /tmp/AuroraOS
+          mkdir -p /tmp/AuroraOS/OFF_Test
+          cp -R src/. /tmp/AuroraOS/OFF_Test/
+          export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
+          python3 /tmp/AuroraOS/sdk/aurcc.py build /tmp/AuroraOS/OFF_Test -o /tmp/OFF-baseline.bin -O 2
+          test -s /tmp/OFF-baseline.bin
+          echo "Baseline C app compiled. This is not yet the Dedan battle build."
+
       - name: Validate Dedan test profile and game data
         shell: bash
         run: |
