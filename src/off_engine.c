@@ -41,8 +41,9 @@ static int load_map(const char *path, OffMap *m) {
     if (!buf) { fclose(f); return 0; }
     if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(buf); return 0; }
     fclose(f);
-    if (memcmp(buf, "LcfMapUnit", 10) != 0) { free(buf); return 0; }
-    at = 10;
+    if (buf[0] != 10 || memcmp(buf + 1, "LcfMapUnit", 10) != 0) { free(buf); return 0; }
+    at = 11;
+    m->width = 20; m->height = 15;
     while (at < (size_t)sz) {
         uint32_t id, len; size_t end, i;
         if (!read_var(buf, (size_t)sz, &at, &id) ||
@@ -76,8 +77,8 @@ static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t
     if(size<12 || size>16*1024*1024){fclose(f);return 0;}
     b=(unsigned char*)malloc((size_t)size); if(!b){fclose(f);return 0;}
     if(fread(b,1,(size_t)size,f)!=(size_t)size){fclose(f);free(b);return 0;} fclose(f);
-    if(memcmp(b,"LcfDataBase",11)!=0){free(b);return 0;}
-    at=11;
+    if(b[0] != 11 || memcmp(b+1,"LcfDataBase",11)!=0){free(b);return 0;}
+    at=12;
     while(at<(size_t)size){
         uint32_t id,len; size_t end;
         if(!read_var(b,(size_t)size,&at,&id)||id==0)break;
