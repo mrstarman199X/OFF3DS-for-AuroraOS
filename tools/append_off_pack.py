@@ -80,13 +80,12 @@ def build_from_zip(source: Path, output: Path) -> int:
                 continue
             if not is_game_file(info.filename):
                 continue
-            data = src.read(info.filename)
             copied = zipfile.ZipInfo(info.filename, info.date_time)
             copied.compress_type = zipfile.ZIP_DEFLATED
             copied.external_attr = info.external_attr
             copied.create_system = info.create_system
-            dst.writestr(copied, data, compress_type=zipfile.ZIP_DEFLATED,
-                         compresslevel=9)
+            with src.open(info, "r") as source, dst.open(copied, "w") as target:
+                shutil.copyfileobj(source, target, length=1024 * 1024)
             added += 1
     return added
 
