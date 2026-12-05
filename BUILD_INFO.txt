@@ -10,3 +10,5 @@ Install OFF.bin at /Aurora/Apps/C/OFF.bin and put the original OFF game files
 inside /Aurora/Apps/C/OFF/ directly.
 
 A separate losslessly compressed full-game .bin build is planned for later.
+
+OFF.bin automatically preprocesses compatible indexed PNG assets into lossless XYZ sidecar caches on first launch. Original game files are preserved.
