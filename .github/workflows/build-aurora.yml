@@ -1,9 +1,9 @@
-name: Build OFF runner for AuroraOS
+name: Build OFF native French port for AuroraOS
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main, off-engine-port ]
+    branches: [ main, off-engine-port, off-french-full-port ]
 
 permissions:
   contents: read
@@ -18,18 +18,18 @@ jobs:
         shell: bash
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 git ca-certificates zip
+          apt-get install -y --no-install-recommends python3 git ca-certificates
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
 
-      - name: Check out runner source
+      - name: Check out native OFF source
         uses: actions/checkout@v4
 
       - name: Get official AuroraOS SDK
         shell: bash
         run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
 
-      - name: Compile runner and assemble SD package
+      - name: Compile native OFF app and embed French game data
         shell: bash
         run: |
           set -euo pipefail
@@ -41,33 +41,54 @@ jobs:
           test -s "$GITHUB_WORKSPACE/OFF.bin"
 
           cd "$GITHUB_WORKSPACE"
-          app_root="package/SD/Aurora/Apps/C"
-          mkdir -p "$app_root/OFF/English"
-          cp OFF.bin "$app_root/OFF.bin"
-          # The game files are already in the repository root. Put them beside
-          # the app in a language-neutral child folder the runtime can discover.
-          for item in Backdrop Battle BattleCharSet BattleWeapon CharSet ChipSet FaceSet GameOver Monster Panorama Picture Sound System System2 Title Music RPG_RT.ldb RPG_RT.lmt RPG_RT.ini; do
-            if [ -e "$GITHUB_WORKSPACE/$item" ]; then
-              cp -R "$GITHUB_WORKSPACE/$item" "$app_root/OFF/English/"
-            fi
-          done
-          cp "$GITHUB_WORKSPACE"/Map*.lmu "$app_root/OFF/English/" 2>/dev/null || true
-          cat > package/BUILD_INFO.txt <<'INFO'
-          OFF for AuroraOS - native map-runtime test build
-          Install the contents of SD/ to the root of the 3DS SD card.
-          Game data is installed beside OFF.bin in OFF/English.
-          INFO
-          (
-            cd package
-            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-Runner.zip" SD BUILD_INFO.txt
-          )
-          test -s OFF-AuroraOS-Runner.zip
-          du -h OFF-AuroraOS-Runner.zip
+          python3 tools/append_off_pack.py --app OFF.bin --root .
+          python3 - <<'PY'
+          import os, struct
+          p = "OFF.bin"
+          with open(p, "rb") as f:
+              data = f.read(36)
+              f.seek(-16, os.SEEK_END)
+              footer = f.read(16)
+          assert data[:4] == b"AURC", "missing AuroraOS C-app header"
+          payload_size = struct.unpack_from("<I", data, 8)[0]
+          assert 36 + payload_size <= os.path.getsize(p), "invalid AURC payload length"
+          assert footer[:8] == b"OFFPK01\\0", "missing embedded OFF pack"
+          offset, size = struct.unpack("<II", footer[8:])
+          assert offset + size == os.path.getsize(p) - 16, "invalid OFF pack bounds"
+          print("Verified AURC header and embedded OFF data pack")
+          print(f"OFF.bin: {os.path.getsize(p):,} bytes")
+          PY
 
-      - name: Upload runner package
+          app_root="package/SD/Aurora/Apps/C"
+          mkdir -p "$app_root"
+          cp OFF.bin "$app_root/OFF.bin"
+          cat > package/BUILD_INFO.txt <<'INFO'
+          OFF for AuroraOS - native French port
+          Install OFF.bin at SD:/Aurora/Apps/C/OFF.bin.
+          The French OFF game data is embedded in OFF.bin and is extracted
+          automatically on first launch. No separate game folder or PC-side
+          asset copying is required.
+          INFO
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          with zipfile.ZipFile("OFF-AuroraOS-French-Native.zip", "w",
+                               compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+              z.write("package/SD/Aurora/Apps/C/OFF.bin",
+                      "SD/Aurora/Apps/C/OFF.bin")
+              z.write("package/BUILD_INFO.txt", "BUILD_INFO.txt")
+          with zipfile.ZipFile("OFF-AuroraOS-French-Native.zip") as z:
+              bad = z.testzip()
+              assert bad is None, bad
+          PY
+          test -s OFF-AuroraOS-French-Native.zip
+
+      - name: Upload verified native app
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-Runner
-          path: OFF-AuroraOS-Runner.zip
+          name: OFF-AuroraOS-French-Native
+          path: |
+            OFF.bin
+            OFF-AuroraOS-French-Native.zip
           if-no-files-found: error
           retention-days: 14
