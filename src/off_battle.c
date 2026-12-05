@@ -112,7 +112,7 @@ static int parse_enemy_actions(const unsigned char *b, size_t at, size_t end,
                 case 0x0b: field_int(b,value,len,&e->exp); break;
                 case 0x0c: field_int(b,value,len,&e->gold); break;
                 case 0x0d: field_int(b,value,len,&e->drop_id); break;
-                case 0x0e: field_int(b,value,len,&e->drop_rate); break;\n                case 0x2a: if(!parse_enemy_actions(b,value,value+len,e)) return 0; break;
+                case 0x0e: field_int(b,value,len,&e->drop_rate); break;\n                case 0x15: field_int(b,value,len,&e->critical_hit); break;\n                case 0x16: field_int(b,value,len,&e->critical_hit_chance); break;\n                case 0x1a: field_int(b,value,len,&e->miss); break;\n                case 0x2a: if(!parse_enemy_actions(b,value,value+len,e)) return 0; break;
                 default: break;
             }
         }
@@ -215,7 +215,7 @@ static int parse_actor_skills(const unsigned char *b, size_t at, size_t end,
                 case 0x01: field_string(b,value,len,a->name,sizeof(a->name)); break;
                 case 0x03: field_string(b,value,len,a->character,sizeof(a->character)); break;
                 case 0x07: field_int(b,value,len,&a->initial_level); break;
-                case 0x08: field_int(b,value,len,&a->final_level); break;\n                case 0x3f: if(!parse_actor_skills(b,value,value+len,a)) return 0; break;\n                case 0x1f: {\n                    int stat,level;\n                    if (len >= 6u*99u*2u) {\n                        for(stat=0;stat<6;stat++) for(level=0;level<99;level++) {\n                            size_t off=value+((size_t)stat*99u+(size_t)level)*2u;\n                            a->parameters[stat][level]=(int16_t)(b[off]|((uint16_t)b[off+1]<<8));\n                        }\n                    }\n                    break;\n                }
+                case 0x08: field_int(b,value,len,&a->final_level); break;\n                case 0x09: field_int(b,value,len,&a->critical_hit); break;\n                case 0x0a: field_int(b,value,len,&a->critical_hit_chance); break;\n                case 0x3f: if(!parse_actor_skills(b,value,value+len,a)) return 0; break;\n                case 0x1f: {\n                    int stat,level;\n                    if (len >= 6u*99u*2u) {\n                        for(stat=0;stat<6;stat++) for(level=0;level<99;level++) {\n                            size_t off=value+((size_t)stat*99u+(size_t)level)*2u;\n                            a->parameters[stat][level]=(int16_t)(b[off]|((uint16_t)b[off+1]<<8));\n                        }\n                    }\n                    break;\n                }
                 default: break;
             }
         }
