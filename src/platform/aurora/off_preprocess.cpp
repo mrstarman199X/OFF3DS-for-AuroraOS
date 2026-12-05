@@ -25,8 +25,26 @@ static bool prepare_one(const char *png_path) {
     if (!dot) return false;
     strcpy(dot, ".xyz");
     if (stat(png_path, &png_stat) != 0) return false;
-    if (stat(xyz_path, &xyz_stat) == 0 && xyz_stat.st_mtime >= png_stat.st_mtime)
-        return false;
+
+    /* A cache is reusable only when it is newer than its source and has a
+       structurally valid XYZ header. The temporary-file + rename write below
+       ensures an interrupted conversion cannot leave a half-written cache
+       that passes this check. */
+    if (stat(xyz_path, &xyz_stat) == 0 &&
+        xyz_stat.st_mtime >= png_stat.st_mtime && xyz_stat.st_size > 8) {
+        FILE *cached = fopen(xyz_path, "rb");
+        if (cached) {
+            uint8_t header[8] = {};
+            const bool readable = fread(header, 1, sizeof(header), cached) == sizeof(header);
+            fclose(cached);
+            const unsigned cached_width = header[4] | (unsigned(header[5]) << 8);
+            const unsigned cached_height = header[6] | (unsigned(header[7]) << 8);
+            if (readable && !memcmp(header, "XYZ1", 4) &&
+                cached_width > 0 && cached_height > 0 &&
+                cached_width <= 65535 && cached_height <= 65535)
+                return false;
+        }
+    }
     if (snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", xyz_path) >= (int)sizeof(tmp_path))
         return false;
 
@@ -58,7 +76,8 @@ static bool prepare_one(const char *png_path) {
     depth = png_get_bit_depth(png, info);
     color = png_get_color_type(png, info);
     if (!width || !height || width > 65535 || height > 65535 ||
-        depth != 8 || color != PNG_COLOR_TYPE_PALETTE ||
+        (depth != 1 && depth != 2 && depth != 4 && depth != 8) ||
+        color != PNG_COLOR_TYPE_PALETTE ||
         (uint64_t)width * height > 16u * 1024u * 1024u)
         goto cleanup;
 
@@ -66,6 +85,10 @@ static bool prepare_one(const char *png_path) {
         !palette || palette_count <= 0 || palette_count > 256)
         goto cleanup;
 
+    /* Expand packed 1/2/4-bit palette indices to one byte per pixel. XYZ
+       stores byte indices, so this is lossless and avoids needlessly skipping
+       otherwise-compatible indexed artwork. */
+    png_set_packing(png);
     png_set_interlace_handling(png);
     png_read_update_info(png, info);
     if (png_get_rowbytes(png, info) != width) goto cleanup;
