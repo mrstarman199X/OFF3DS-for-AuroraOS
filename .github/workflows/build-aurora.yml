@@ -52,7 +52,7 @@ jobs:
           assert data[:4] == b"AURC", "missing AuroraOS C-app header"
           payload_size = struct.unpack_from("<I", data, 8)[0]
           assert 36 + payload_size <= os.path.getsize(p), "invalid AURC payload length"
-          assert footer[:8] == b"OFFPK01\\0", "missing embedded OFF pack"
+          assert footer[:7] == b"OFFPK01" and footer[7] == 0, "missing embedded OFF pack"
           offset, size = struct.unpack("<II", footer[8:])
           assert offset + size == os.path.getsize(p) - 16, "invalid OFF pack bounds"
           print("Verified AURC header and embedded OFF data pack")
