@@ -146,20 +146,20 @@ static uint32_t tile_color(int v, int upper) {
     return c;
 }
 static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy) {
-    int x,y;
+    int x,y, xoff = m->width < 25 ? (25-m->width)*8 : 0;
     gfx_clear(SCREEN_TOP, RGB(8,10,12));
     for (y=0;y<15;y++) for (x=0;x<25;x++) {
         int mx=camx+x, my=camy+y;
         if (mx<0 || my<0 || mx>=m->width || my>=m->height) continue;
         size_t k=(size_t)my*m->width+mx;
         int a=m->lower[k];
-        if(chip) draw_chip_tile(chip,a,x*TILE_SIZE,y*TILE_SIZE);
-        else gfx_rect(SCREEN_TOP,x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(a,0));
+        if(chip) draw_chip_tile(chip,a,xoff+x*TILE_SIZE,y*TILE_SIZE);
+        else gfx_rect(SCREEN_TOP,xoff+x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(a,0));
         if (m->upper && k<m->upper_cells) {
             int b=m->upper[k];
             if(b) {
-                if(chip) draw_chip_tile(chip,b,x*TILE_SIZE,y*TILE_SIZE);
-                else gfx_rect(SCREEN_TOP,x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(b,1));
+                if(chip) draw_chip_tile(chip,b,xoff+x*TILE_SIZE,y*TILE_SIZE);
+                else gfx_rect(SCREEN_TOP,xoff+x*TILE_SIZE,y*TILE_SIZE,TILE_SIZE,TILE_SIZE,tile_color(b,1));
             }
         }
     }
