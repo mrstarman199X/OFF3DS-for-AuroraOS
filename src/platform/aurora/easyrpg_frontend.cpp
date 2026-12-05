@@ -154,7 +154,7 @@ void prep_banner_begin() {
         prep_banner_image->pixels[i] = 0xFF000000u | (r << 16) | (g << 8) | bl;
     }
 }
-void prep_draw_window_to_bottom(Window_Base &window, Bitmap &canvas) {
+void prep_draw_window_to_bottom(Window &window, Bitmap &canvas) {
     canvas.Clear();
     window.Update();
     window.Draw(canvas);
