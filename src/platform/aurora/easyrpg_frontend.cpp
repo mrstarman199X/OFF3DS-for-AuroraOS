@@ -130,79 +130,124 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
 
 void draw_bottom_message_window(const void *frame, unsigned frame_width,
                                 unsigned frame_height, size_t pitch) {
-    static bool initialized = false;
-    static int previous_x = -1, previous_y = -1;
-    static int previous_w = 0, previous_h = 0;
-
-    constexpr uint32_t background = RGB(128, 128, 128);
-    if (!initialized) {
-        gfx_clear(SCREEN_BOTTOM, background);
-        initialized = true;
-        gfx_mark(SCREEN_BOTTOM);
-    }
-
-    auto clear_previous = [&]() -> bool {
-        if (previous_w <= 0 || previous_h <= 0) return false;
-        gfx_rect(SCREEN_BOTTOM, previous_x, previous_y,
-                 previous_w, previous_h, background);
-        previous_x = previous_y = -1;
-        previous_w = previous_h = 0;
-        return true;
-    };
+    static std::string face_paths[4];
+    static GfxImage *face_images[4] = {nullptr, nullptr, nullptr, nullptr};
+    constexpr uint32_t ink = RGB(8, 8, 10);
+    constexpr uint32_t panel = RGB(20, 20, 24);
+    constexpr uint32_t edge = RGB(150, 130, 105);
+    constexpr uint32_t paper = RGB(222, 214, 194);
+    constexpr uint32_t muted = RGB(164, 154, 137);
 
     Window_Message *message = Game_Message::GetWindow();
-    if (!frame || !message || !message->IsMessagePending()) {
-        if (clear_previous()) gfx_mark(SCREEN_BOTTOM);
-        return;
-    }
+    const bool dialogue = frame && message && message->IsMessagePending();
 
-    int sx = message->GetX();
-    int sy = message->GetY();
-    int width = message->GetWidth();
-    int height = message->GetHeight();
-    if (sx < 0) { width += sx; sx = 0; }
-    if (sy < 0) { height += sy; sy = 0; }
-    if (sx >= static_cast<int>(frame_width) ||
-        sy >= static_cast<int>(frame_height)) {
-        if (clear_previous()) gfx_mark(SCREEN_BOTTOM);
-        return;
-    }
-    if (sx + width > static_cast<int>(frame_width))
-        width = static_cast<int>(frame_width) - sx;
-    if (sy + height > static_cast<int>(frame_height))
-        height = static_cast<int>(frame_height) - sy;
-    if (width <= 0 || height <= 0 || width > 320 || height > 240) {
-        if (clear_previous()) gfx_mark(SCREEN_BOTTOM);
-        return;
-    }
+    gfx_clear(SCREEN_BOTTOM, ink);
+    gfx_rect_outline(SCREEN_BOTTOM, 3, 3, 314, 234, 2, edge);
 
-    const int dx = (320 - width) / 2;
-    const int dy = (240 - height) / 2;
-    if (dx != previous_x || dy != previous_y ||
-        width != previous_w || height != previous_h)
-        clear_previous();
-
-    uint8_t *fb = gfx_framebuffer(SCREEN_BOTTOM);
-    if (!fb) return;
-    const auto *bytes = static_cast<const uint8_t *>(frame);
-    for (int y = 0; y < height; ++y) {
-        const auto *row = reinterpret_cast<const uint32_t *>(
-            bytes + static_cast<size_t>(sy + y) * pitch);
-        for (int x = 0; x < width; ++x) {
-            const uint32_t pixel = row[sx + x];
-            const size_t at =
-                (static_cast<size_t>(dx + x) * 240u +
-                 static_cast<size_t>(239 - (dy + y))) * 3u;
-            fb[at + 0] = static_cast<uint8_t>(pixel);
-            fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
-            fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+    if (dialogue) {
+        int sx = message->GetX();
+        int sy = message->GetY();
+        int sw = message->GetWidth();
+        int sh = message->GetHeight();
+        if (sx < 0) { sw += sx; sx = 0; }
+        if (sy < 0) { sh += sy; sy = 0; }
+        if (sx + sw > static_cast<int>(frame_width))
+            sw = static_cast<int>(frame_width) - sx;
+        if (sy + sh > static_cast<int>(frame_height))
+            sh = static_cast<int>(frame_height) - sy;
+        if (sw > 0 && sh > 0 && sw <= 320 && sh <= 240) {
+            /* Fill the touchscreen with the message window itself. This keeps
+               the game's own text, face portrait and choices intact while
+               making the lower screen the dedicated dialogue display. */
+            const auto *bytes = static_cast<const uint8_t *>(frame);
+            uint8_t *fb = gfx_framebuffer(SCREEN_BOTTOM);
+            if (fb) {
+                const uint32_t x_step = static_cast<uint32_t>(
+                    (static_cast<uint64_t>(sw) << 16) / 320u);
+                const uint32_t y_step = static_cast<uint32_t>(
+                    (static_cast<uint64_t>(sh) << 16) / 240u);
+                uint32_t yf = 0;
+                for (int y = 0; y < 240; ++y, yf += y_step) {
+                    const auto *row = reinterpret_cast<const uint32_t *>(
+                        bytes + static_cast<size_t>(sy + (yf >> 16)) * pitch);
+                    uint32_t xf = 0;
+                    for (int x = 0; x < 320; ++x, xf += x_step) {
+                        const uint32_t pixel = row[sx + (xf >> 16)];
+                        const size_t at = (static_cast<size_t>(x) * 240u +
+                                           static_cast<size_t>(239 - y)) * 3u;
+                        fb[at] = static_cast<uint8_t>(pixel);
+                        fb[at + 1] = static_cast<uint8_t>(pixel >> 8);
+                        fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
+                    }
+                }
+                gfx_mark(SCREEN_BOTTOM);
+            }
         }
+        return;
     }
-    previous_x = dx;
-    previous_y = dy;
-    previous_w = width;
-    previous_h = height;
-    gfx_mark(SCREEN_BOTTOM);
+
+    /* Outside dialogue, use a dark OFF-like status screen. The party list and
+       live values come from the active RPG Maker party, never a test party. */
+    gfx_print(SCREEN_BOTTOM, 14, 12, FONT_BOLD, paper, "PARTY STATUS");
+    gfx_line(SCREEN_BOTTOM, 14, 34, 306, 34, edge);
+
+    if (!Main_Data::game_party || !Main_Data::game_actors) {
+        gfx_print(SCREEN_BOTTOM, 14, 105, FONT_REGULAR, muted, "No party data");
+        return;
+    }
+
+    const int count = std::min(4, Main_Data::game_party->GetBattlerCount());
+    if (count <= 0) {
+        gfx_print(SCREEN_BOTTOM, 14, 105, FONT_REGULAR, muted, "No active party members");
+        return;
+    }
+
+    for (int i = 0; i < count; ++i) {
+        Game_Actor &actor = (*Main_Data::game_party)[i];
+        const int col = i % 2;
+        const int row = i / 2;
+        const int x = 10 + col * 155;
+        const int y = 43 + row * 94;
+        gfx_round_rect(SCREEN_BOTTOM, x, y, 148, 88, 4, panel);
+        gfx_rect_outline(SCREEN_BOTTOM, x, y, 148, 88, 1, edge);
+
+        const std::string name(actor.GetName());
+        gfx_print(SCREEN_BOTTOM, x + 8, y + 6, FONT_BOLD, paper, "%s", name.c_str());
+
+        const std::string face(actor.GetFaceName());
+        if (!face.empty()) {
+            const std::string path = std::string(app_dir()) + "/FaceSet/" + face + ".png";
+            if (face_paths[i] != path) {
+                if (face_images[i]) gfx_image_free(face_images[i]);
+                face_images[i] = gfx_image_load(path.c_str());
+                face_paths[i] = path;
+            }
+            if (face_images[i]) {
+                const int index = std::max(0, actor.GetFaceIndex());
+                const int fx = (index % 4) * 48;
+                const int fy = (index / 4) * 48;
+                gfx_image_part(SCREEN_BOTTOM, face_images[i], fx, fy, 48, 48,
+                               x + 8, y + 30);
+            }
+        }
+
+        const int text_x = x + 62;
+        const int hp = std::max(0, actor.GetHp());
+        const int max_hp = std::max(1, actor.MaxHpValue());
+        const int competence = std::max(0, actor.GetSp());
+        const int max_competence = std::max(1, actor.MaxSpValue());
+        gfx_print(SCREEN_BOTTOM, text_x, y + 30, FONT_SMALL, paper,
+                  "Health %d/%d", hp, max_hp);
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 47, 78, 5, RGB(55, 48, 45));
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 47,
+                 78 * std::min(hp, max_hp) / max_hp, 5, RGB(166, 65, 58));
+        gfx_print(SCREEN_BOTTOM, text_x, y + 58, FONT_SMALL, paper,
+                  "Competence %d/%d", competence, max_competence);
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 75, 78, 5, RGB(55, 48, 45));
+        gfx_rect(SCREEN_BOTTOM, text_x, y + 75,
+                 78 * std::min(competence, max_competence) / max_competence,
+                 5, RGB(105, 130, 155));
+    }
 }
 
 void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
@@ -297,6 +342,24 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
                 fb[at + 2] = static_cast<uint8_t>(pixel >> 16);
             }
         }
+    }
+    /* The message window is presented on the touchscreen only. Mask its
+       original location on the top game image so dialogue is never duplicated. */
+    Window_Message *message = Game_Message::GetWindow();
+    if (message && message->IsMessagePending()) {
+        const int sx = message->GetX();
+        const int sy = message->GetY();
+        const int sw = message->GetWidth();
+        const int sh = message->GetHeight();
+        const int mx = left + static_cast<int>(
+            (static_cast<int64_t>(sx) * draw_w) / static_cast<int>(width));
+        const int my = top + static_cast<int>(
+            (static_cast<int64_t>(sy) * draw_h) / static_cast<int>(height));
+        const int mw = static_cast<int>(
+            (static_cast<int64_t>(sw) * draw_w) / static_cast<int>(width));
+        const int mh = static_cast<int>(
+            (static_cast<int64_t>(sh) * draw_h) / static_cast<int>(height));
+        gfx_rect(SCREEN_TOP, mx, my, mw, mh, RGB(0, 0, 0));
     }
     gfx_mark(SCREEN_TOP);
     draw_bottom_message_window(data, width, height, pitch);
