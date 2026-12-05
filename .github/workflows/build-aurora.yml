@@ -3,7 +3,7 @@ name: Build OFF runner for AuroraOS
 on:
   workflow_dispatch:
   push:
-    branches: [ main, off-engine-port ]
+    branches: [ main, off-engine-port, dedan-fight-test ]
 
 permissions:
   contents: read
@@ -52,8 +52,10 @@ jobs:
             fi
           done
           cp "$GITHUB_WORKSPACE"/Map*.lmu "$app_root/OFF/English/" 2>/dev/null || true
+          mkdir -p "$app_root/OFF/TestProfiles"
+          cp "$GITHUB_WORKSPACE/dedan-test/profile.json" "$app_root/OFF/TestProfiles/dedan-fight-test.json"
           cat > package/BUILD_INFO.txt <<'INFO'
-          OFF for AuroraOS - native map-runtime test build
+          OFF for AuroraOS - Dedan fight test branch build (engine integration in progress)
           Install the contents of SD/ to the root of the 3DS SD card.
           Game data is installed beside OFF.bin in OFF/English.
           INFO
