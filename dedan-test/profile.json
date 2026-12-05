@@ -1,0 +1,23 @@
+{
+  "profile": "dedan-fight-test",
+  "purpose": "Dedicated OFF battle test; do not alter the normal game save or startup flow.",
+  "entry": "battle",
+  "encounter_lookup": {
+    "type": "database_name",
+    "name": "Dedan"
+  },
+  "party": [
+    { "name": "The Batter", "level": 7 },
+    { "name": "Add-On Alpha", "level": 7 }
+  ],
+  "inventory": [
+    { "name": "Luck Ticket", "quantity": 5 },
+    { "name": "Silver Flesh", "quantity": 5 },
+    { "name": "Joker", "quantity": 5 }
+  ],
+  "notes": [
+    "Resolve the Dedan troop/encounter from the original RPG Maker database rather than hardcoding an unverified ID.",
+    "Use the original OFF battle data, animations, sounds, and graphics.",
+    "This profile is test-only and must not be written into the user's original game files."
+  ]
+}
