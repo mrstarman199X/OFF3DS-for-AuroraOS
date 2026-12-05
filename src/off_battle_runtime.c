@@ -7,7 +7,7 @@
 
 typedef struct {
     int id, enemy, hp, sp, max_hp, max_sp;
-    int atk, def, spi, agi, defending, alive;
+    int atk, def, spi, agi, gauge, defending, alive;
     uint32_t states;
 } BattleUnit;
 
@@ -106,6 +106,7 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
         gfx_print(SCREEN_TOP,x+4,184,FONT_SMALL,COLOR_WHITE,"%s",e?e->name:"?");
         draw_bar(SCREEN_TOP,x+4,203,slotw-8,7,foes[i].hp,foes[i].max_hp);
         gfx_print(SCREEN_TOP,x+4,214,FONT_SMALL,COLOR_GRAY,"%d/%d",foes[i].hp,foes[i].max_hp);
+        draw_bar(SCREEN_TOP,x+4,226,slotw-8,3,foes[i].gauge,10000);
         if(!foes[i].alive)gfx_print(SCREEN_TOP,x+4,64,FONT_REGULAR,COLOR_GRAY,"PURIFIED");
     }
     gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
@@ -117,12 +118,15 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
         gfx_print(SCREEN_BOTTOM,14,y,FONT_SMALL,COLOR_WHITE,"%s",a?a->name:"");
         gfx_print(SCREEN_BOTTOM,175,y,FONT_SMALL,COLOR_WHITE,"HP %d/%d  SP %d",party[i].hp,party[i].max_hp,party[i].sp);
         draw_bar(SCREEN_BOTTOM,14,y+17,286,6,party[i].hp,party[i].max_hp);
+        draw_bar(SCREEN_BOTTOM,14,y+25,286,3,party[i].gauge,10000);
     }
     if(mode==0) {
         const char *opts[4]={"ATTAQUER","COMPETENCES","DEFENDRE","FUIR"};
-        gfx_print(SCREEN_BOTTOM,14,158,FONT_SMALL,COLOR_GRAY,"CHOISIR UNE ACTION");
+        gfx_print(SCREEN_BOTTOM,14,158,FONT_SMALL,COLOR_GRAY,
+                  party[0].gauge>=10000?"CHOISIR UNE ACTION":"EN ATTENTE");
         for(i=0;i<4;i++)gfx_print(SCREEN_BOTTOM,18,176+i*14,FONT_SMALL,
-            selected==i?COLOR_WHITE:COLOR_GRAY,"%s %s",selected==i?">":" ",opts[i]);
+            selected==i && party[0].gauge>=10000?COLOR_WHITE:COLOR_GRAY,
+            "%s %s",selected==i?">":" ",opts[i]);
     } else if(mode==1) {
         const OffBattleActor *a=off_battle_actor(db,party[0].id);
         gfx_print(SCREEN_BOTTOM,14,158,FONT_SMALL,COLOR_WHITE,"COMPETENCES");
@@ -149,7 +153,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
     GfxImage *images[OFF_BATTLE_MAX_MEMBERS]={0};
     const OffBattleTroop *troop;
     const OffBattleActor *actor;
-    int party_n=1,foe_n=0,i,selected=0,mode=0,skill_index=0,turn=0,done=0;
+    int party_n=1,foe_n=0,i,selected=0,mode=0,skill_index=0,done=0;
     char path[800];
     if(!off_battle_db_valid || !off_battle_actor(&off_battle_db,1))return 0;
     actor=off_battle_actor(&off_battle_db,1);
@@ -167,13 +171,17 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
     if(!foe_n)return 0;
     while(app_loop() && !done) {
         uint32_t k=hid_keys_down();
+        if(party[0].alive && party[0].gauge<10000)
+            party[0].gauge=clampi(party[0].gauge+party[0].agi*2,0,10000);
+        for(i=0;i<foe_n;i++) if(foes[i].alive && foes[i].gauge<10000)
+            foes[i].gauge=clampi(foes[i].gauge+foes[i].agi*2,0,10000);
         if(mode==0) {
             if(k&KEY_UP)selected=(selected+3)%4;
             if(k&KEY_DOWN)selected=(selected+1)%4;
-            if(k&KEY_A) {
+            if((k&KEY_A) && party[0].gauge>=10000) {
                 if(selected==0)mode=2;
                 else if(selected==1){mode=1;skill_index=0;}
-                else if(selected==2){party[0].defending=1;turn=1;}
+                else if(selected==2){party[0].defending=1;party[0].gauge=0;mode=0;selected=0;}
                 else {done=1;break;}
             }
         } else if(mode==1) {
@@ -185,7 +193,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                 if(s && party[0].sp>=s->sp_cost) {
                     selected=0;while(selected<foe_n&&!foes[selected].alive)selected++;
                     if(selected<foe_n)apply_skill(&party[0],&foes[selected],s);
-                    turn=1;mode=0;selected=0;
+                    party[0].gauge=0;mode=0;selected=0;
                 }
             }
         } else if(mode==2) {
@@ -199,33 +207,31 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
                     int dmg=basic_damage(&party[0],&foes[selected],crit);
                     foes[selected].hp=clampi(foes[selected].hp-dmg,0,foes[selected].max_hp);
                     if(!foes[selected].hp)foes[selected].alive=0;
-                    turn=1;mode=0;
+                    party[0].gauge=0;mode=0;
                 }
             }
         }
-        if(turn) {
-            for(i=0;i<foe_n && party[0].alive;i++)if(foes[i].alive) {
-                int crit=0,dmg,used_skill=0,j;
-                const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,foes[i].id);
-                if(e && e->critical_hit && e->critical_hit_chance>0)
-                    crit=random_between(1,e->critical_hit_chance)==1;
-                if(e) for(j=0;j<e->action_count;j++) {
-                    const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[j].skill_id);
-                    if(s && foes[i].sp>=s->sp_cost) {
-                        used_skill=apply_skill(&foes[i],&party[0],s);
-                        if(used_skill)break;
-                    }
-                }
-                if(!used_skill) {
-                    if(!e || random_between(1,100) <= (e->miss?70:90)) {
-                        dmg=basic_damage(&foes[i],&party[0],crit);
-                        party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
-                        if(!party[0].hp)party[0].alive=0;
-                    }
+        for(i=0;i<foe_n && party[0].alive;i++) if(foes[i].alive && foes[i].gauge>=10000) {
+            int crit=0,dmg,used_skill=0,j;
+            const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,foes[i].id);
+            if(e && e->critical_hit && e->critical_hit_chance>0)
+                crit=random_between(1,e->critical_hit_chance)==1;
+            if(e) for(j=0;j<e->action_count;j++) {
+                const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[j].skill_id);
+                if(s && foes[i].sp>=s->sp_cost) {
+                    used_skill=apply_skill(&foes[i],&party[0],s);
+                    if(used_skill)break;
                 }
             }
-            party[0].defending=0;turn=0;selected=0;selected=0;
+            if(!used_skill && (!e || random_between(1,100) <= (e->miss?70:90))) {
+                dmg=basic_damage(&foes[i],&party[0],crit);
+                party[0].hp=clampi(party[0].hp-dmg,0,party[0].max_hp);
+                if(!party[0].hp)party[0].alive=0;
+            }
+            foes[i].gauge=0;
+            party[0].defending=0;
         }
+        selected=0;
         {
             int alive=0;for(i=0;i<foe_n;i++)alive+=foes[i].alive;
             if(!alive || !party[0].alive)done=1;
