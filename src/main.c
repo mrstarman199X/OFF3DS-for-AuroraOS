@@ -151,14 +151,24 @@ int off_choose_game_directory(char *out, size_t cap) {
     int first_visible = 0;
     const int visible_rows = 9;
 
-    /* OFF-specific signature check: this is not a general RPG Maker launcher. */
-    if (!base || !out || cap == 0 || !valid_off_root(base)) return 0;
+    /* OFF-specific signature check: this is not a general RPG Maker launcher.
+       Find game databases first so OFF.fr (or any arbitrarily named translation
+       directory) may be placed directly below the app's data folder. */
+    if (!base || !out || cap == 0) return 0;
     project_count = 0;
     /* The OFF converter writes this index once, avoiding a recursive SD-card
        directory walk on every launch. Old data sets retain the scan fallback. */
     if (!load_project_index(base))
         scan_projects(base, 0);
     if (project_count == 0) return 0;
+
+    int has_off_signature = valid_off_root(base);
+    for (int i = 0; i < project_count && !has_off_signature; ++i)
+        has_off_signature = valid_off_root(project_paths[i]);
+    if (!has_off_signature) {
+        project_count = 0;
+        return 0;
+    }
     qsort(project_paths, (size_t)project_count, sizeof(project_paths[0]),
           compare_paths);
     if (project_count == 1) {
