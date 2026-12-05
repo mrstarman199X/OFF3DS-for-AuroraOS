@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include "off_battle.h"
 
 #define MAP_LIMIT 512
 #define TILE_SIZE 16
@@ -602,12 +603,16 @@ static int run_opening_sequence(const char *game_dir, const OffMap *m, int *map_
     return transferred;
 }
 
+OffBattleDatabase off_battle_db;
+int off_battle_db_valid = 0;
+
 int off_engine_run(const char *game_dir) {
     char path[640], chipname[256], chip_path[900];
     OffMap map = {0};
     GfxImage *chip = 0;
     int cx = 0, cy = 0, map_id = 1, player_x = 10, player_y = 7;
     int intro_done = 0;
+    off_battle_db_valid = off_battle_database_load(game_dir, &off_battle_db);
     load_start_position(game_dir, &map_id, &player_x, &player_y);
 
     {
