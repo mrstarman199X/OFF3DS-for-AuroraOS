@@ -270,11 +270,19 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
             const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,foes[i].id);
             if(e && e->critical_hit && e->critical_hit_chance>0)
                 crit=random_between(1,e->critical_hit_chance)==1;
-            if(e) for(j=0;j<e->action_count;j++) {
-                const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[j].skill_id);
-                if(s && foes[i].sp>=s->sp_cost) {
-                    used_skill=apply_skill(&off_battle_db,&foes[i],&party[0],s);
-                    if(used_skill)break;
+            if(e) {
+                int chosen=-1,total=0;
+                for(j=0;j<e->action_count;j++) {
+                    const OffBattleEnemyAction *a=&e->actions[j];
+                    if(a->condition_type==0 && a->rating>0) {
+                        total+=a->rating;
+                        if(random_between(1,total)<=a->rating)chosen=j;
+                    }
+                }
+                if(chosen>=0 && e->actions[chosen].skill_id>0) {
+                    const OffBattleSkill *s=off_battle_skill(&off_battle_db,e->actions[chosen].skill_id);
+                    if(s && foes[i].sp>=s->sp_cost)
+                        used_skill=apply_skill(&off_battle_db,&foes[i],&party[0],s);
                 }
             }
             if(!used_skill && (!e || random_between(1,100) <= (e->miss?70:90))) {
