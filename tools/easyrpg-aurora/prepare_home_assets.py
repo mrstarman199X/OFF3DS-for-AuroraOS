@@ -21,7 +21,7 @@ face.save(args.out / "OFF-home.png", optimize=True)
 # The preparation label is rendered with the supplied original OFF font.
 font = None
 font_size = None
-for candidate in (8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 32):
+for candidate in (12, 14, 16, 10, 8, 9, 11, 13, 15, 18, 20, 24, 32):
     try:
         font = ImageFont.truetype(str(args.font), candidate)
         font_size = candidate
@@ -41,9 +41,10 @@ for out_index, source_index in enumerate(indices):
     draw.rounded_rectangle((7, 7, 151, 32), radius=3,
                            fill=(0, 0, 0, 210),
                            outline=(235, 235, 235, 230), width=1)
+    draw.text((15, 12), "PREPARING OFF", font=font,
+              fill=(0, 0, 0, 255))
     draw.text((14, 11), "PREPARING OFF", font=font,
-              fill=(255, 255, 255, 255),
-              stroke_width=1, stroke_fill=(0, 0, 0, 255))
+              fill=(255, 255, 255, 255))
     frame.save(args.out / f"banner-{out_index}.png", optimize=True)
 
 print(f"Prepared Zacharie icon and 8 OFF-font banner frames (Profont {font_size}px) from {frame_count} GIF frames")
