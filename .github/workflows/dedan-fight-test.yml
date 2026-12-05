@@ -1,4 +1,4 @@
-name: Build OFF for AuroraOS
+name: Build OFF for AuroraOS (DIY)
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  build-off:
+  build-off-diy:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:20260610
@@ -23,17 +23,10 @@ jobs:
           meson --version
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
 
-      - name: Check out OFF and EasyRPG source
+      - name: Check out OFF runner and EasyRPG source
         uses: actions/checkout@v4
         with:
           submodules: recursive
-
-      - name: Verify required OFF game database
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s RPG_RT.ldb
-          test -s RPG_RT.lmt
 
       - name: Prepare AuroraOS SDK
         shell: bash
@@ -61,7 +54,7 @@ jobs:
           git clone --filter=blob:none https://github.com/EasyRPG/liblcf.git vendor/easyrpg-player/lib/liblcf
           git -C vendor/easyrpg-player/lib/liblcf checkout 6854310c3432e553fd4ae672ce861899c80c3bd0
 
-      - name: Compile full EasyRPG Player and AuroraOS app
+      - name: Compile OFF AuroraOS DIY application
         shell: bash
         run: |
           set -euo pipefail
@@ -76,7 +69,6 @@ jobs:
           cmake --build build-off --parallel "$(nproc)"
           test -s build-off/OFF.bin
           app_root="package/SD/Aurora/Apps/C"
-          off_data="$app_root/OFF"
           mkdir -p "$app_root"
           cp build-off/OFF.bin "$app_root/OFF.bin"
           python3 - <<'PY'
@@ -89,27 +81,24 @@ jobs:
           assert len(app[end:end + 2056]) == 2056, "truncated AIC1 icon"
           print("Verified embedded OFF AIC1 Home Menu icon")
           PY
-          python3 tools/convert_off.py --source "$GITHUB_WORKSPACE" --destination "$off_data"
-          test -s "$off_data/RPG_RT.ldb"
-          test -s "$off_data/RPG_RT.lmt"
           cat > package/BUILD_INFO.txt <<'INFO'
-          OFF for AuroraOS — full game build
-          This runner uses EasyRPG Player's original RPG Maker 2003 interpreter and battle engine.
-          Original OFF maps, graphics, event data, and audio are copied into the app data root.
-          The application starts the normal OFF title/intro flow; no test battle or forced party is used.
-          Install the contents of SD/ to the root of the 3DS SD card.
-          App: Aurora/Apps/C/OFF.bin
-          Game data: Aurora/Apps/C/OFF/ (all files and asset folders directly inside)
+          OFF for AuroraOS — DIY build
+          This ZIP contains the AuroraOS OFF application only.
+          The OFF game files are NOT embedded in OFF.bin and are NOT included.
+          Copy OFF.bin to SD:/Aurora/Apps/C/OFF.bin.
+          Create SD:/Aurora/Apps/C/OFF/ and place the original OFF game files
+          directly inside it, including RPG_RT.ldb, RPG_RT.lmt, maps and assets.
+          A future separate full-game build may embed the game data losslessly.
           INFO
           (
             cd package
-            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-Full-Game.zip" SD BUILD_INFO.txt
+            zip -qr "$GITHUB_WORKSPACE/OFF-AuroraOS-DIY.zip" SD BUILD_INFO.txt
           )
 
-      - name: Upload full-game application
+      - name: Upload DIY application
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-Full-Game
-          path: OFF-AuroraOS-Full-Game.zip
+          name: OFF-AuroraOS-DIY
+          path: OFF-AuroraOS-DIY.zip
           if-no-files-found: error
           retention-days: 14
