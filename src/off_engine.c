@@ -343,9 +343,107 @@ static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy, 
     gfx_print(SCREEN_BOTTOM,10,126,FONT_SMALL,COLOR_WHITE,"X: next map   B: quit");
     gfx_print(SCREEN_BOTTOM,10,202,FONT_SMALL,COLOR_GRAY,"FPS %d",app_fps());
 }
+static void latin1_text(const char *src, char *dst, size_t cap) {
+    size_t i=0,o=0;
+    while(src[i] && o+2<cap) {
+        unsigned char c=(unsigned char)src[i++];
+        if(c=='\\' && src[i]) {
+            char tag=src[i++];
+            if(tag=='C' || tag=='N') {
+                if(src[i]=='[') { while(src[i] && src[i]!=']') i++; if(src[i]==']') i++; }
+                if(tag=='N') {
+                    const char *name="Batter";
+                    while(*name && o+1<cap) dst[o++]=*name++;
+                }
+                continue;
+            }
+        }
+        if(c<0x80) dst[o++]=(char)c;
+        else { dst[o++]=(char)(0xC0|(c>>6)); dst[o++]=(char)(0x80|(c&0x3F)); }
+    }
+    dst[o]=0;
+}
+static void wait_for_a(void) {
+    while(app_loop()) if(hid_keys_down()&(KEY_A|KEY_B)) break;
+}
+static void show_game_message(const char *raw) {
+    char text[512]; latin1_text(raw,text,sizeof(text));
+    gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+    gfx_round_rect(SCREEN_BOTTOM,6,6,308,228,6,RGB(27,30,36));
+    gfx_rect_outline(SCREEN_BOTTOM,6,6,308,228,2,RGB(190,190,190));
+    gfx_print(SCREEN_BOTTOM,16,20,FONT_REGULAR,COLOR_WHITE,"%s",text);
+    gfx_print(SCREEN_BOTTOM,16,208,FONT_SMALL,COLOR_GRAY,"A: continue");
+    wait_for_a();
+}
+static void run_opening_sequence(const char *game_dir, const OffMap *m) {
+    int i=0;
+    char message[640]="";
+    for(i=0;i<m->command_count;i++) {
+        const OffCommand *c=&m->commands[i];
+        if(c->code==10110 || c->code==20110) {
+            size_t n=strlen(message), add=strlen(c->text);
+            if(n && n+1<sizeof(message)) message[n++]='\\n';
+            if(n+add<sizeof(message)) memcpy(message+n,c->text,add+1);
+            if(i+1>=m->command_count || m->commands[i+1].code!=20110) {
+                show_game_message(message); message[0]=0;
+            }
+        } else if(c->code==11110) {
+            char path[800]; GfxImage *pic=0;
+            if(message[0]) { show_game_message(message); message[0]=0; }
+            snprintf(path,sizeof(path),"%s/Picture/%s.png",game_dir,c->text);
+            pic=gfx_image_load(path);
+            gfx_clear(SCREEN_TOP,RGB(0,0,0));
+            if(pic) { gfx_image_scaled(SCREEN_TOP,pic,40,0,320,240); gfx_image_free(pic); }
+            gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+            gfx_print(SCREEN_BOTTOM,12,18,FONT_REGULAR,COLOR_WHITE,"OFF");
+            gfx_print(SCREEN_BOTTOM,12,50,FONT_SMALL,COLOR_GRAY,"Opening sequence");
+            gfx_present();
+        } else if(c->code==11410) {
+            int frames=c->param_count?c->params[0]:1, n;
+            if(frames>180)frames=180;
+            for(n=0;n<frames;n++) if(!app_loop()) return;
+        } else if(c->code==11130) {
+            gfx_clear(SCREEN_TOP,RGB(0,0,0));
+        } else if(c->code==10740) {
+            if(message[0]) { show_game_message(message); message[0]=0; }
+            gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+            gfx_print(SCREEN_BOTTOM,12,18,FONT_REGULAR,COLOR_WHITE,"Enter your name");
+            gfx_print(SCREEN_BOTTOM,12,52,FONT_REGULAR,COLOR_WHITE,"Batter");
+            gfx_print(SCREEN_BOTTOM,12,208,FONT_SMALL,COLOR_GRAY,"A: continue");
+            wait_for_a();
+        } else if(c->code==10140) {
+            char choices[2][64]={{0}}; int count=0,j,selected=0;
+            if(message[0]) { show_game_message(message); message[0]=0; }
+            for(j=i+1;j<m->command_count && count<2;j++)
+                if(m->commands[j].code==20140 && m->commands[j].text[0])
+                    strncpy(choices[count++],m->commands[j].text,63);
+            gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+            gfx_round_rect(SCREEN_BOTTOM,6,6,308,228,6,RGB(27,30,36));
+            gfx_print(SCREEN_BOTTOM,16,18,FONT_REGULAR,COLOR_WHITE,"Confirmer ?");
+            if(count>0) gfx_print(SCREEN_BOTTOM,30,70,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==0?"> ":"  ",choices[0]);
+            if(count>1) gfx_print(SCREEN_BOTTOM,30,104,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==1?"> ":"  ",choices[1]);
+            gfx_print(SCREEN_BOTTOM,16,208,FONT_SMALL,COLOR_GRAY,"Up/Down + A");
+            while(app_loop()) {
+                uint32_t k=hid_keys_down();
+                if(k&KEY_UP) selected=0;
+                if(k&KEY_DOWN) selected=count>1?1:0;
+                if(k&KEY_A) break;
+                gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+                gfx_round_rect(SCREEN_BOTTOM,6,6,308,228,6,RGB(27,30,36));
+                gfx_print(SCREEN_BOTTOM,16,18,FONT_REGULAR,COLOR_WHITE,"Confirmer ?");
+                if(count>0) gfx_print(SCREEN_BOTTOM,30,70,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==0?"> ":"  ",choices[0]);
+                if(count>1) gfx_print(SCREEN_BOTTOM,30,104,FONT_REGULAR,COLOR_WHITE,"%s%s",selected==1?"> ":"  ",choices[1]);
+                gfx_print(SCREEN_BOTTOM,16,208,FONT_SMALL,COLOR_GRAY,"Up/Down + A");
+            }
+            return;
+        }
+    }
+    if(message[0]) show_game_message(message);
+}
+
 int off_engine_run(const char *game_dir) {
     char path[640], chipname[256], chip_path[900]; OffMap map={0}; GfxImage *chip=0;
-    int cx=0,cy=0,map_id=1,player_x=10,player_y=7;
+    int cx=0,cy=0,map_id=1,player_x=10,player_y=7,intro_done=0;
     load_start_position(game_dir,&map_id,&player_x,&player_y);
     for (;;) {
         snprintf(path,sizeof(path),"%s/Map%04d.lmu",game_dir,map_id);
@@ -367,6 +465,7 @@ int off_engine_run(const char *game_dir) {
                     if((chip->pixels[px]&0x00FFFFFFu)==0x00FF00FFu) chip->pixels[px]=0;
             }
         }
+        if(map_id==9 && !intro_done) { run_opening_sequence(game_dir,&map); intro_done=1; }
         if(player_x>=map.width) player_x=map.width-1;
         if(player_y>=map.height) player_y=map.height-1;
         cx=map.width>25 ? player_x-12 : 0;
