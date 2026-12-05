@@ -40,7 +40,7 @@ static void map_free(OffMap *m) {
 }
 static void parse_event_commands(const unsigned char *b, size_t start, size_t end, OffMap *m) {
     size_t q=start;
-    while(q+4<=end && memcmp(b+q,"\\0\\0\\0\\0",4)!=0 && m->command_count<256) {
+    while(q+4<=end && !(b[q]==0 && b[q+1]==0 && b[q+2]==0 && b[q+3]==0) && m->command_count<256) {
         uint32_t code,indent,sl,pc,v; OffCommand *c=&m->commands[m->command_count];
         if(!read_var(b,end,&q,&code) || !read_var(b,end,&q,&indent) || !read_var(b,end,&q,&sl) || sl>end-q) break;
         c->code=(int)code; c->indent=(int)indent;
