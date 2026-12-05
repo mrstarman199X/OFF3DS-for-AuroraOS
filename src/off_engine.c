@@ -224,7 +224,10 @@ static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t
                         q=fend;
                     }
                     if((int)rec==wanted && name[0]){
-                        memcpy(out, name, cap - 1); out[cap - 1] = 0; free(b); return 1;
+                        size_t copy_len = strlen(name);
+                        if (copy_len >= cap) copy_len = cap - 1;
+                        memcpy(out, name, copy_len); out[copy_len] = 0;
+                        free(b); return 1;
                     }
                 }
             }
