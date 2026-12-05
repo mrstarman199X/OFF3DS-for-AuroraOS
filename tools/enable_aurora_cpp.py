@@ -26,6 +26,13 @@ if old in s:
     s = s.replace(old, new)
 else:
     raise SystemExit("Could not find compile_all compiler invocation; refusing partial patch")
+old = 'LIBS = ["-Wl,--start-group", "-lc", "-lm", "-lgcc", "-Wl,--end-group"]'
+new = 'LIBS = ["-Wl,--start-group", "-lstdc++", "-lsupc++", "-lc", "-lm", "-lgcc", "-Wl,--end-group"]'
+if old in s:
+    s = s.replace(old, new)
+elif new not in s:
+    raise SystemExit("Could not find SDK link library list; refusing partial C++ runtime patch")
+
 if new not in s or 'p.rglob("*.cpp")' not in s or 'CXX = "arm-none-eabi-g++"' not in s:
     raise SystemExit("C++ builder patch did not apply completely")
 p.write_text(s, encoding="utf-8")
