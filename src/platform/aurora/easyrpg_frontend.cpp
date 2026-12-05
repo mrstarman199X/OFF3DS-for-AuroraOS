@@ -29,6 +29,7 @@
 extern "C" int off_choose_game_directory(char *out, size_t cap);
 extern "C" size_t off_aurora_audio_batch(const int16_t *input, size_t frames);
 extern "C" void off_aurora_audio_enable(int enabled);
+extern "C" void off_prepare_image_cache(const char *game_dir);
 
 namespace {
 bool exit_requested = false;
@@ -422,6 +423,10 @@ extern "C" int off_easyrpg_application_main(void) {
 
     system_path = app_dir();
     save_path = game_dir;
+
+    /* Prepare supported indexed PNG assets once, automatically. The original
+       files remain untouched; EasyRPG will prefer the generated XYZ caches. */
+    off_prepare_image_cache(game_dir);
 
     retro_set_environment(environment);
     retro_set_video_refresh(video_refresh);
