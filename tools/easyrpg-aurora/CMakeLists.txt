@@ -47,7 +47,8 @@ target_compile_definitions(retro_common PRIVATE SWITCH=1)
 
 target_sources(EasyRPG_Player PRIVATE
   "${OFF_ROOT}/src/platform/aurora/easyrpg_frontend.cpp"
-  "${OFF_ROOT}/src/platform/aurora/off_preprocess.cpp")
+  "${OFF_ROOT}/src/platform/aurora/off_preprocess.cpp"
+  "${OFF_ROOT}/src/platform/aurora/off_save_editor.cpp")
 target_link_libraries(EasyRPG_Player ${PNG_LIBRARIES} ${ZLIB_LIBRARIES})
 target_include_directories(EasyRPG_Player PRIVATE
   ${PNG_INCLUDE_DIRS}
