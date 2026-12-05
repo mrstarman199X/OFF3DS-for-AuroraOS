@@ -133,65 +133,41 @@ bool RETRO_CALLCONV environment(unsigned command, void *data) {
 }
 
 
-constexpr unsigned PREP_BANNER_FRAMES = 8;
-GfxImage *prep_banner_frames[PREP_BANNER_FRAMES] = {};
-int prep_banner_audio = -1;
-unsigned prep_banner_frame = 0;
-uint32_t prep_banner_last_frame = 0;
+#include "off_preprocess_banner.h"
+GfxImage *prep_banner_image = nullptr;
 bool prep_banner_loaded = false;
-
 void prep_banner_begin() {
     if (prep_banner_loaded) return;
     prep_banner_loaded = true;
-    char path[768];
-    for (unsigned i = 0; i < PREP_BANNER_FRAMES; ++i) {
-        if (snprintf(path, sizeof(path), "%s/ui/banner-%u.png", app_dir(), i) < (int)sizeof(path))
-            prep_banner_frames[i] = gfx_image_load(path);
-    }
-    if (snprintf(path, sizeof(path), "%s/ui/banner.wav", app_dir()) < (int)sizeof(path)) {
-        prep_banner_audio = snd_load(path);
-        if (prep_banner_audio >= 0)
-            snd_music_volume(prep_banner_audio, 42);
+    prep_banner_image = gfx_image_new(400, 240);
+    if (!prep_banner_image || !prep_banner_image->pixels) return;
+    for (unsigned i = 0; i < 400u * 240u; ++i) {
+        const uint16_t p = OFF_PREP_BANNER_RGB565[i];
+        const unsigned r = ((p >> 11) & 31u) * 255u / 31u;
+        const unsigned g = ((p >> 5) & 63u) * 255u / 63u;
+        const unsigned bl = (p & 31u) * 255u / 31u;
+        prep_banner_image->pixels[i] = 0xFF000000u | (r << 16) | (g << 8) | bl;
     }
 }
-
 int off_aurora_preprocess_progress(unsigned current, unsigned total) {
     if (current && current != total && (current & 7u) != 0u) return 1;
     prep_banner_begin();
-    const uint32_t now = sys_millis();
-    if (now - prep_banner_last_frame >= 140) {
-        prep_banner_frame = (prep_banner_frame + 1) % PREP_BANNER_FRAMES;
-        prep_banner_last_frame = now;
-    }
-
     gfx_clear(SCREEN_TOP, RGB(0, 0, 0));
-    if (prep_banner_frames[prep_banner_frame])
-        gfx_image(SCREEN_TOP, prep_banner_frames[prep_banner_frame], 0, 0);
-
+    if (prep_banner_image) gfx_image(SCREEN_TOP, prep_banner_image, 0, 0);
     gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 8));
-    if (prep_banner_frames[prep_banner_frame])
-        gfx_image_scaled(SCREEN_BOTTOM, prep_banner_frames[prep_banner_frame], 0, 0, 320, 192);
-
-    gfx_rect(SCREEN_BOTTOM, 12, 211, 296, 10, RGB(48, 48, 48));
-    if (total) {
-        const unsigned percent = current > total ? 100 : (current * 100u) / total;
-        const int width = static_cast<int>((296u * percent) / 100u);
-        if (width > 0)
-            gfx_rect(SCREEN_BOTTOM, 12, 211, width, 10, RGB(210, 210, 210));
-    }
+    if (prep_banner_image) gfx_image_scaled(SCREEN_BOTTOM, prep_banner_image, 0, 0, 320, 192);
+    gfx_rect(SCREEN_BOTTOM, 10, 199, 300, 31, RGB(0, 0, 0));
+    gfx_print(SCREEN_BOTTOM, 16, 202, FONT_BOLD, COLOR_WHITE, "PREPARING OFF");
+    const unsigned percent = total ? (current > total ? 100u : current * 100u / total) : 0u;
+    gfx_print(SCREEN_BOTTOM, 266, 202, FONT_SMALL, COLOR_WHITE, "%u%%", percent);
+    gfx_rect(SCREEN_BOTTOM, 12, 220, 296, 6, RGB(64, 64, 64));
+    const int width = static_cast<int>((296u * percent) / 100u);
+    if (width > 0) gfx_rect(SCREEN_BOTTOM, 12, 220, width, 6, RGB(230, 230, 230));
     return app_loop() ? 1 : 0;
 }
-
 void prep_banner_end() {
-    if (prep_banner_audio >= 0) {
-        snd_stop_music();
-        snd_unload_all();
-        prep_banner_audio = -1;
-    }
-    for (auto &frame : prep_banner_frames) {
-        if (frame) gfx_image_free(frame);
-        frame = nullptr;
-    }
+    if (prep_banner_image) gfx_image_free(prep_banner_image);
+    prep_banner_image = nullptr;
     prep_banner_loaded = false;
 }
 
