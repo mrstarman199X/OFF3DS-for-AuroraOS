@@ -260,7 +260,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
             if(k&KEY_A) {
                 if(foes[selected].alive) {
                     int crit=actor->critical_hit && actor->critical_hit_chance>0 &&
-                        random_between(1,actor->critical_hit_chance)==1;
+                        random_between(1,100)<=actor->critical_hit_chance;
                     int dmg=basic_damage(&party[0],&foes[selected],crit);
                     foes[selected].hp=clampi(foes[selected].hp-dmg,0,foes[selected].max_hp);
                     if(!foes[selected].hp) { foes[selected].alive=0; foes[selected].states|=1u; }
@@ -277,7 +277,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
             }
             const OffBattleEnemy *e=off_battle_enemy(&off_battle_db,foes[i].id);
             if(e && e->critical_hit && e->critical_hit_chance>0)
-                crit=random_between(1,e->critical_hit_chance)==1;
+                crit=random_between(1,100)<=e->critical_hit_chance;
             if(e) {
                 int chosen=-1,total=0;
                 for(j=0;j<e->action_count;j++) {
