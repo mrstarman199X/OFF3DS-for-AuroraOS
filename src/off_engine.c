@@ -639,7 +639,8 @@ int off_engine_run(const char *game_dir) {
                     if (k & KEY_Y) {
                     off_battle_run_test(game_dir, 7);
                     continue;
-                }\n                if (k & KEY_B) { stop_bgm(); return 0; }
+                }
+                if (k & KEY_B) { stop_bgm(); return 0; }
                     if (k & KEY_A) { retry = 1; break; }
                 }
                 if (!retry) { stop_bgm(); return 0; }
