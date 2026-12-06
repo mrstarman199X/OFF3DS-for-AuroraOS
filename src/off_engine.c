@@ -116,7 +116,7 @@ static int load_map(const char *path, OffMap *m) {
             uint32_t count=0, n; size_t q=at;
             if(read_var(buf,end,&q,&count)) {
                 for(n=0;n<count && n<512 && q<end;n++) {
-                    uint32_t record; int ex=0,ey=0; char ename[40]="";
+                    uint32_t record; int ex=0,ey=0; char ename[40]=""; int command_start=m->command_count;
                     if(!read_var(buf,end,&q,&record)) break;
                     while(q<end) {
                         uint32_t fid,flen; size_t fend;
@@ -135,7 +135,7 @@ static int load_map(const char *path, OffMap *m) {
                     }
                     if(ex>=0 && ey>=0 && m->event_count<128) {
                         OffEvent *ev=&m->events[m->event_count++];
-                        ev->x=ex; ev->y=ey; snprintf(ev->name,sizeof(ev->name),"%s",ename);
+                        ev->x=ex; ev->y=ey; ev->command_start=command_start; ev->command_count=m->command_count-command_start; snprintf(ev->name,sizeof(ev->name),"%s",ename);
                     }
                 }
             }
@@ -633,7 +633,7 @@ static int interact_map_event(const char *game_dir, OffMap *map, int px, int py,
             OffCommand *c = &map->commands[ev->command_start + i];
             if (c->code == 10110 || c->code == 20110) {
                 size_t used = strlen(message), add = strlen(c->text);
-                if (used && used + 1 < sizeof(message)) message[used++] = '\\n';
+                if (used && used + 1 < sizeof(message)) message[used++] = '\n';
                 if (used + add < sizeof(message)) memcpy(message + used, c->text, add + 1);
                 if (i + 1 < ev->command_count &&
                     map->commands[ev->command_start + i + 1].code == 20110) continue;
