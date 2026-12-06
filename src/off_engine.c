@@ -633,7 +633,7 @@ static int interact_map_event(const char *game_dir, OffMap *map, int px, int py,
                 size_t used = strlen(message), add = strlen(c->text);
                 if (used && used + 1 < sizeof(message)) message[used++] = '\\n';
                 if (used + add < sizeof(message)) memcpy(message + used, c->text, add + 1);
-                if (c->code == 10110 && message[0] && i + 1 < ev->command_count &&
+                if (i + 1 < ev->command_count &&
                     map->commands[ev->command_start + i + 1].code == 20110) continue;
                 show_game_message(message);
                 message[0] = 0;
