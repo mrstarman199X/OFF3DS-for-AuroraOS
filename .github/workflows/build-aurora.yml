@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mrstarman199X/EasyRPG-for-AuroraOS
-          ref: off-native-game-integration
+          ref: 72ab64e40d5d222abdf0ed835cc56923810270e9
           path: EasyRPG
 
       - name: Get official AuroraOS SDK
