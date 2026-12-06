@@ -71,7 +71,7 @@ static void parse_event_commands(const unsigned char *b, size_t start, size_t en
     }
 }
 static void parse_event_pages(const unsigned char *b, size_t start, size_t end, OffMap *m) {
-    size_t q=start; uint32_t count,n;
+    size_t q=start; uint32_t count,n; int parsed_page=0;
     if(!read_var(b,end,&q,&count) || count>128) return;
     for(n=0;n<count;n++) {
         uint32_t record;
@@ -82,8 +82,10 @@ static void parse_event_pages(const unsigned char *b, size_t start, size_t end, 
             if(id==0) break;
             if(!read_var(b,end,&q,&len) || len>end-q) return;
             field_end=q+len;
-            if(id==0x34)
+            if(id==0x34 && !parsed_page) {
                 parse_event_commands(b,q,field_end,m);
+                parsed_page=1;
+            }
             q=field_end;
         }
         }
