@@ -156,6 +156,57 @@ static int parse_troop_members(const unsigned char *b, size_t at, size_t end,
     return 1;
 }
 
+static void parse_troop_message_commands(const unsigned char *b,size_t at,size_t end,
+                                             OffBattleTroop *troop,char *speaker,size_t speaker_cap) {
+    while(at<end && troop->dialogue_count<12) {
+        uint32_t code,indent,text_len,param_count,i;
+        char text[160];
+        if(!read_var(b,end,&at,&code) || !read_var(b,end,&at,&indent) ||
+           !read_var(b,end,&at,&text_len) || text_len>end-at) return;
+        (void)indent;
+        text[0]=0;
+        if(text_len) {
+            size_t take=text_len<sizeof(text)-1?text_len:sizeof(text)-1;
+            memcpy(text,b+at,take);
+            text[take]=0;
+        }
+        at+=text_len;
+        if(!read_var(b,end,&at,&param_count) || param_count>1024) return;
+        for(i=0;i<param_count;i++) {
+            uint32_t ignored;
+            if(!read_var(b,end,&at,&ignored)) return;
+        }
+        if(code==10130 && text[0]) {
+            snprintf(speaker,speaker_cap,"%s",text);
+        } else if((code==10110 || code==20110) && text[0]) {
+            OffBattleDialogue *d=&troop->dialogue[troop->dialogue_count++];
+            snprintf(d->speaker,sizeof(d->speaker),"%s",speaker);
+            snprintf(d->text,sizeof(d->text),"%s",text);
+        }
+        if(code==0) return;
+    }
+}
+
+static void parse_troop_event_pages(const unsigned char *b,size_t at,size_t end,
+                                    OffBattleTroop *troop) {
+    uint32_t count,page;
+    char speaker[48]="";
+    if(!read_var(b,end,&at,&count) || count>64) return;
+    for(page=0;page<count;page++) {
+        uint32_t record,fid;
+        if(!read_var(b,end,&at,&record)) return;
+        if(!record) continue;
+        while(at<end) {
+            size_t value,len;
+            int rc=field_next(b,end,&at,&fid,&value,&len);
+            if(rc==2) break;
+            if(rc!=1) return;
+            if(fid==0x0c)
+                parse_troop_message_commands(b,value,value+len,troop,speaker,sizeof(speaker));
+        }
+    }
+}
+
 static int parse_troop_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count, i;
@@ -179,6 +230,8 @@ static int parse_troop_records(const unsigned char *b, size_t at, size_t end,
                 field_string(b,value,len,t->name,sizeof(t->name));
             } else if (fid == 0x02) {
                 if (!parse_troop_members(b,value,value+len,t)) return 0;
+            } else if (fid == 0x0b) {
+                parse_troop_event_pages(b,value,value+len,t);
             }
         }
     }
