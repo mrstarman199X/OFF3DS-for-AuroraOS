@@ -222,6 +222,46 @@ static void draw_battle(const OffBattleDatabase *db,const OffBattleTroop *troop,
     }
     (void)troop;
 }
+static void battle_decode_text(const char *src,char *dst,size_t cap) {
+    size_t i=0,o=0;
+    while(src[i] && o+2<cap) {
+        unsigned char ch=(unsigned char)src[i++];
+        if(ch=='\\\\' && src[i]) {
+            char tag=src[i++];
+            if(tag=='C' || tag=='N') {
+                if(src[i]=='[') {
+                    while(src[i] && src[i]!=']') i++;
+                    if(src[i]==']') i++;
+                }
+                if(tag=='N') {
+                    const char *name="Batter";
+                    while(*name && o+1<cap) dst[o++]=*name++;
+                }
+                continue;
+            }
+        }
+        if(ch<0x80) dst[o++]=(char)ch;
+        else { dst[o++]=(char)(0xc0|(ch>>6)); dst[o++]=(char)(0x80|(ch&0x3f)); }
+    }
+    dst[o]=0;
+}
+static void show_troop_dialogue(const OffBattleTroop *troop) {
+    int i;
+    for(i=0;i<troop->dialogue_count;i++) {
+        char speaker[128],message[320];
+        battle_decode_text(troop->dialogue[i].speaker,speaker,sizeof(speaker));
+        battle_decode_text(troop->dialogue[i].text,message,sizeof(message));
+        gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
+        gfx_round_rect(SCREEN_BOTTOM,6,6,308,228,6,RGB(27,30,36));
+        gfx_rect_outline(SCREEN_BOTTOM,6,6,308,228,2,RGB(185,185,185));
+        if(speaker[0])
+            gfx_print(SCREEN_BOTTOM,16,18,FONT_SMALL,COLOR_GRAY,"%s",speaker);
+        gfx_print(SCREEN_BOTTOM,16,58,FONT_REGULAR,COLOR_WHITE,"%s",message);
+        gfx_print(SCREEN_BOTTOM,16,208,FONT_SMALL,COLOR_GRAY,"A: CONTINUER");
+        while(app_loop()) if(hid_keys_down()&(KEY_A|KEY_B)) break;
+    }
+}
+
 int off_battle_run_test(const char *game_dir,int troop_id) {
     BattleUnit party[1],foes[OFF_BATTLE_MAX_MEMBERS];
     GfxImage *images[OFF_BATTLE_MAX_MEMBERS]={0};
@@ -254,6 +294,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
         if(background) gfx_image_free(background);
         return 0;
     }
+    show_troop_dialogue(troop);
     while(app_loop() && !done) {
         uint32_t k=hid_keys_down();
         if(party[0].alive && party[0].gauge<10000)
