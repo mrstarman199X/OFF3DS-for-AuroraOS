@@ -245,12 +245,24 @@ static void battle_decode_text(const char *src,char *dst,size_t cap) {
     }
     dst[o]=0;
 }
-static void show_troop_dialogue(const OffBattleTroop *troop) {
+static void show_troop_dialogue(const OffBattleTroop *troop,GfxImage *background) {
     int i;
     for(i=0;i<troop->dialogue_count;i++) {
         char speaker[128],message[320];
         battle_decode_text(troop->dialogue[i].speaker,speaker,sizeof(speaker));
         battle_decode_text(troop->dialogue[i].text,message,sizeof(message));
+        gfx_clear(SCREEN_TOP,RGB(10,11,14));
+        if(background) {
+            int bw,bh,bx,by;
+            if((long)background->w*240L>(long)background->h*400L) {
+                bh=240; bw=(int)((long)background->w*240L/background->h);
+                bx=(400-bw)/2; by=0;
+            } else {
+                bw=400; bh=(int)((long)background->h*400L/background->w);
+                bx=0; by=(240-bh)/2;
+            }
+            gfx_image_scaled(SCREEN_TOP,background,bx,by,bw,bh);
+        }
         gfx_clear(SCREEN_BOTTOM,RGB(12,14,18));
         gfx_round_rect(SCREEN_BOTTOM,6,6,308,228,6,RGB(27,30,36));
         gfx_rect_outline(SCREEN_BOTTOM,6,6,308,228,2,RGB(185,185,185));
@@ -294,7 +306,7 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
         if(background) gfx_image_free(background);
         return 0;
     }
-    show_troop_dialogue(troop);
+    show_troop_dialogue(troop,background);
     while(app_loop() && !done) {
         uint32_t k=hid_keys_down();
         if(party[0].alive && party[0].gauge<10000)
