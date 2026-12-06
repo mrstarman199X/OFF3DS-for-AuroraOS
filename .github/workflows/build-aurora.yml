@@ -81,6 +81,7 @@ jobs:
           arm-none-eabi-size build-auroraos/easyrpg-player.elf
 
       - name: Embed the complete original French OFF data
+        shell: bash
         run: |
           set -euo pipefail
           python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --root .
