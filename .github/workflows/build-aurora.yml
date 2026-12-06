@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mrstarman199X/EasyRPG-for-AuroraOS
-          ref: ba86637ddf7b36ec236d7536398bad51e435f0ef
+          ref: 97ab51a554390643b7a64f73dabf98284e2cb968
           path: EasyRPG
 
       - name: Get official AuroraOS SDK
@@ -68,8 +68,9 @@ jobs:
             -DPLAYER_ENABLE_TESTS=OFF \
             -DPLAYER_ENABLE_BENCHMARKS=OFF \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" \
-            -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG"
+            -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -flto" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -flto -fno-math-errno" \
+            -DCMAKE_EXE_LINKER_FLAGS_RELEASE="-O3 -flto -Wl,--gc-sections"
 
       - name: Build OFF-native application
         working-directory: EasyRPG
