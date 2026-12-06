@@ -8,7 +8,6 @@
 #include <stdint.h>
 #include <string.h>
 #include "off_battle.h"
-#include "lcf_reader.h"
 
 #define MAP_LIMIT 512
 #define TILE_SIZE 16
@@ -25,6 +24,15 @@ typedef struct {
     int command_count, command_capacity;
 } OffMap;
 
+static int read_var(const unsigned char *p, size_t n, size_t *at, uint32_t *out) {
+    uint32_t v = 0; int count = 0; unsigned char b;
+    do {
+        if (*at >= n || count++ >= 5) return 0;
+        b = p[(*at)++];
+        v = (v << 7) | (uint32_t)(b & 0x7f);
+    } while (b & 0x80);
+    *out = v; return 1;
+}
 static uint16_t le16(const unsigned char *p) {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
 }
@@ -45,18 +53,18 @@ static void parse_event_commands(const unsigned char *b, size_t start, size_t en
             m->commands = grown; m->command_capacity = next;
         }
         c = &m->commands[m->command_count];
-        if(!off_lcf_read_varb,end,&q,&code) || !off_lcf_read_varb,end,&q,&indent) || !off_lcf_read_varb,end,&q,&sl) || sl>end-q) break;
+        if(!read_var(b,end,&q,&code) || !read_var(b,end,&q,&indent) || !read_var(b,end,&q,&sl) || sl>end-q) break;
         c->code=(int)code; c->indent=(int)indent;
         {
             size_t take=sl<sizeof(c->text)-1?sl:sizeof(c->text)-1;
             memcpy(c->text,b+q,take); c->text[take]=0;
         }
         q+=sl;
-        if(!off_lcf_read_varb,end,&q,&pc) || pc>1024) break;
+        if(!read_var(b,end,&q,&pc) || pc>1024) break;
         c->param_count=(int)(pc<16?pc:16);
         for(v=0;v<pc;v++) {
             uint32_t value;
-            if(!off_lcf_read_varb,end,&q,&value)) return;
+            if(!read_var(b,end,&q,&value)) return;
             if(v<16)c->params[v]=(int)value;
         }
         m->command_count++;
@@ -64,15 +72,15 @@ static void parse_event_commands(const unsigned char *b, size_t start, size_t en
 }
 static void parse_event_pages(const unsigned char *b, size_t start, size_t end, OffMap *m) {
     size_t q=start; uint32_t count,n; int parsed_page=0;
-    if(!off_lcf_read_varb,end,&q,&count) || count>128) return;
+    if(!read_var(b,end,&q,&count) || count>128) return;
     for(n=0;n<count;n++) {
         uint32_t record;
-        if(!off_lcf_read_varb,end,&q,&record)) return;
+        if(!read_var(b,end,&q,&record)) return;
         while(q<end) {
             uint32_t id,len; size_t field_end;
-            if(!off_lcf_read_varb,end,&q,&id)) return;
+            if(!read_var(b,end,&q,&id)) return;
             if(id==0) break;
-            if(!off_lcf_read_varb,end,&q,&len) || len>end-q) return;
+            if(!read_var(b,end,&q,&len) || len>end-q) return;
             field_end=q+len;
             if(id==0x34 && !parsed_page) {
                 parse_event_commands(b,q,field_end,m);
@@ -97,32 +105,32 @@ static int load_map(const char *path, OffMap *m) {
     m->width = 20; m->height = 15;
     while (at < (size_t)sz) {
         uint32_t id, len; size_t end, i;
-        if (!off_lcf_read_varbuf, (size_t)sz, &at, &id) ||
-            !off_lcf_read_varbuf, (size_t)sz, &at, &len) || len > (size_t)sz - at) break;
+        if (!read_var(buf, (size_t)sz, &at, &id) ||
+            !read_var(buf, (size_t)sz, &at, &len) || len > (size_t)sz - at) break;
         end = at + len;
-        if (id == 1 && len) { uint32_t v=0; size_t q=at; if(off_lcf_read_varbuf,end,&q,&v)) m->chipset=(int)v; }
-        else if (id == 2 && len) { uint32_t v=0; size_t q=at; if(off_lcf_read_varbuf,end,&q,&v)) m->width=(int)v; }
-        else if (id == 3 && len) { uint32_t v=0; size_t q=at; if(off_lcf_read_varbuf,end,&q,&v)) m->height=(int)v; }
-        else if (id == 0x0b && len) { uint32_t v=0; size_t q=at; if(off_lcf_read_varbuf,end,&q,&v)) m->scroll=(int)v; }
+        if (id == 1 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->chipset=(int)v; }
+        else if (id == 2 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->width=(int)v; }
+        else if (id == 3 && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->height=(int)v; }
+        else if (id == 0x0b && len) { uint32_t v=0; size_t q=at; if(read_var(buf,end,&q,&v)) m->scroll=(int)v; }
         else if (id == 0x51 && len) {
             uint32_t count=0, n; size_t q=at;
-            if(off_lcf_read_varbuf,end,&q,&count)) {
+            if(read_var(buf,end,&q,&count)) {
                 for(n=0;n<count && n<512 && q<end;n++) {
                     uint32_t record; int ex=0,ey=0; char ename[40]=""; int command_start=m->command_count;
-                    if(!off_lcf_read_varbuf,end,&q,&record)) break;
+                    if(!read_var(buf,end,&q,&record)) break;
                     while(q<end) {
                         uint32_t fid,flen; size_t fend;
-                        if(!off_lcf_read_varbuf,end,&q,&fid)) break;
+                        if(!read_var(buf,end,&q,&fid)) break;
                         if(fid==0) break;
-                        if(!off_lcf_read_varbuf,end,&q,&flen)||flen>end-q){q=end;break;}
+                        if(!read_var(buf,end,&q,&flen)||flen>end-q){q=end;break;}
                         fend=q+flen;
                         if(fid==1 && flen) {
                             size_t take=flen<sizeof(ename)-1?flen:sizeof(ename)-1;
                             memcpy(ename,buf+q,take); ename[take]=0;
                         } else if(fid==5 && flen) {
                             parse_event_pages(buf,q,fend,m);
-                        } else if(fid==2 && flen) { size_t z=q; uint32_t v; if(off_lcf_read_varbuf,fend,&z,&v)) ex=(int)v; }
-                        else if(fid==3 && flen) { size_t z=q; uint32_t v; if(off_lcf_read_varbuf,fend,&z,&v)) ey=(int)v; }
+                        } else if(fid==2 && flen) { size_t z=q; uint32_t v; if(read_var(buf,fend,&z,&v)) ex=(int)v; }
+                        else if(fid==3 && flen) { size_t z=q; uint32_t v; if(read_var(buf,fend,&z,&v)) ey=(int)v; }
                         q=fend;
                     }
                     if(ex>=0 && ey>=0 && m->event_count<128) {
@@ -160,29 +168,29 @@ static int load_start_position(const char *game_dir, int *map_id, int *px, int *
     at=11;
     {
         uint32_t count,n,skip,active;
-        if(!off_lcf_read_varb,(size_t)size,&at,&count) || count>2048){free(b);return 0;}
+        if(!read_var(b,(size_t)size,&at,&count) || count>2048){free(b);return 0;}
         for(n=0;n<count;n++){
             uint32_t rec;
-            if(!off_lcf_read_varb,(size_t)size,&at,&rec)){free(b);return 0;}
+            if(!read_var(b,(size_t)size,&at,&rec)){free(b);return 0;}
             while(at<(size_t)size){
                 uint32_t id,len;
-                if(!off_lcf_read_varb,(size_t)size,&at,&id)){free(b);return 0;}
+                if(!read_var(b,(size_t)size,&at,&id)){free(b);return 0;}
                 if(id==0)break;
-                if(!off_lcf_read_varb,(size_t)size,&at,&len)||len>(size_t)size-at){free(b);return 0;}
+                if(!read_var(b,(size_t)size,&at,&len)||len>(size_t)size-at){free(b);return 0;}
                 at+=len;
             }
         }
-        if(!off_lcf_read_varb,(size_t)size,&at,&skip) || skip>4096){free(b);return 0;}
-        for(n=0;n<skip;n++){uint32_t v;if(!off_lcf_read_varb,(size_t)size,&at,&v)){free(b);return 0;}}
-        if(!off_lcf_read_varb,(size_t)size,&at,&active)){free(b);return 0;}
+        if(!read_var(b,(size_t)size,&at,&skip) || skip>4096){free(b);return 0;}
+        for(n=0;n<skip;n++){uint32_t v;if(!read_var(b,(size_t)size,&at,&v)){free(b);return 0;}}
+        if(!read_var(b,(size_t)size,&at,&active)){free(b);return 0;}
     }
     while(at<(size_t)size){
         uint32_t id,len,v=0; size_t q;
-        if(!off_lcf_read_varb,(size_t)size,&at,&id))break;
+        if(!read_var(b,(size_t)size,&at,&id))break;
         if(id==0)break;
-        if(!off_lcf_read_varb,(size_t)size,&at,&len)||len>(size_t)size-at)break;
+        if(!read_var(b,(size_t)size,&at,&len)||len>(size_t)size-at)break;
         q=at;
-        if(len)off_lcf_read_varb,at+len,&q,&v);
+        if(len)read_var(b,at+len,&q,&v);
         if(id==1)*map_id=(int)v;
         else if(id==2)*px=(int)v;
         else if(id==3)*py=(int)v;
@@ -267,7 +275,7 @@ static int find_map_bgm(const char *game_dir, int wanted, char *name,
     }
     fclose(f);
     if (b[0] != 10 || memcmp(b + 1, "LcfMapTree", 10) != 0 ||
-        !off_lcf_read_varb, (size_t)size, &at, &count) || count > 2048) {
+        !read_var(b, (size_t)size, &at, &count) || count > 2048) {
         free(b); return 0;
     }
     maps = (OffMapBgm *)calloc(count ? count : 1, sizeof(*maps));
@@ -276,28 +284,28 @@ static int find_map_bgm(const char *game_dir, int wanted, char *name,
     for (n = 0; n < count; n++) {
         uint32_t record;
         OffMapBgm *meta = &maps[n];
-        if (!off_lcf_read_varb, (size_t)size, &at, &record)) break;
+        if (!read_var(b, (size_t)size, &at, &record)) break;
         meta->id = (int)record;
         while (at < (size_t)size) {
             uint32_t id, len, value = 0;
             size_t end, q;
-            if (!off_lcf_read_varb, (size_t)size, &at, &id)) { at = (size_t)size; break; }
+            if (!read_var(b, (size_t)size, &at, &id)) { at = (size_t)size; break; }
             if (id == 0) break;
-            if (!off_lcf_read_varb, (size_t)size, &at, &len) || len > (size_t)size - at) {
+            if (!read_var(b, (size_t)size, &at, &len) || len > (size_t)size - at) {
                 at = (size_t)size; break;
             }
             end = at + len;
             q = at;
-            if (id == 2 && len && off_lcf_read_varb, end, &q, &value))
+            if (id == 2 && len && read_var(b, end, &q, &value))
                 meta->parent = (int)value;
-            else if (id == 11 && len && off_lcf_read_varb, end, &q, &value))
+            else if (id == 11 && len && read_var(b, end, &q, &value))
                 meta->mode = (int)value;
             else if (id == 12 && len) {
                 while (q < end) {
                     uint32_t sub, sublen;
-                    if (!off_lcf_read_varb, end, &q, &sub)) break;
+                    if (!read_var(b, end, &q, &sub)) break;
                     if (sub == 0) break;
-                    if (!off_lcf_read_varb, end, &q, &sublen) || sublen > end - q) break;
+                    if (!read_var(b, end, &q, &sublen) || sublen > end - q) break;
                     if (sub == 1) {
                         size_t take = sublen < sizeof(meta->name) - 1
                                           ? sublen : sizeof(meta->name) - 1;
@@ -356,21 +364,21 @@ static int find_chipset_name(const char *game_dir, int wanted, char *out, size_t
     at=12;
     while(at<(size_t)size){
         uint32_t id,len; size_t end;
-        if(!off_lcf_read_varb,(size_t)size,&at,&id)||id==0)break;
-        if(!off_lcf_read_varb,(size_t)size,&at,&len)||len>(size_t)size-at)break;
+        if(!read_var(b,(size_t)size,&at,&id)||id==0)break;
+        if(!read_var(b,(size_t)size,&at,&len)||len>(size_t)size-at)break;
         end=at+len;
         if(id==0x14){
             uint32_t count; size_t q=at;
-            if(off_lcf_read_varb,end,&q,&count) && count<2048){
+            if(read_var(b,end,&q,&count) && count<2048){
                 uint32_t n;
                 for(n=0;n<count && q<end;n++){
                     uint32_t rec; char name[256]="";
-                    if(!off_lcf_read_varb,end,&q,&rec))break;
+                    if(!read_var(b,end,&q,&rec))break;
                     while(q<end){
                         uint32_t fid,flen; size_t fend;
-                        if(!off_lcf_read_varb,end,&q,&fid))break;
+                        if(!read_var(b,end,&q,&fid))break;
                         if(fid==0)break;
-                        if(!off_lcf_read_varb,end,&q,&flen)||flen>end-q){q=end;break;}
+                        if(!read_var(b,end,&q,&flen)||flen>end-q){q=end;break;}
                         fend=q+flen;
                         if(fid==2 && flen){
                             size_t take=flen<sizeof(name)-1?flen:sizeof(name)-1;
