@@ -59,7 +59,15 @@ jobs:
           print(f"OFF.bin: {os.path.getsize(p):,} bytes")
           PY
 
-          echo "Built a self-contained OFF.bin for aShop."
+          APP_SIZE=$(stat -c%s OFF.bin)
+          SHOP_LIMIT=$((8 * 1024 * 1024))
+          echo "OFF.bin size: ${APP_SIZE} bytes (aShop limit: ${SHOP_LIMIT} bytes)"
+          if [ "$APP_SIZE" -le "$SHOP_LIMIT" ]; then
+            echo "::notice::OFF.bin is within the 8 MiB aShop upload limit."
+          else
+            OVER=$((APP_SIZE - SHOP_LIMIT))
+            echo "::warning::OFF.bin exceeds the 8 MiB aShop upload limit by ${OVER} bytes; it is a build artifact, not yet publishable on aShop."
+          fi
           echo "The original French game data is embedded in the app."
           echo "No separate SD folder or ZIP package is produced."
 
