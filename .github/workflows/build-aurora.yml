@@ -59,36 +59,14 @@ jobs:
           print(f"OFF.bin: {os.path.getsize(p):,} bytes")
           PY
 
-          app_root="package/SD/Aurora/Apps/C"
-          mkdir -p "$app_root"
-          cp OFF.bin "$app_root/OFF.bin"
-          cat > package/BUILD_INFO.txt <<'INFO'
-          OFF for AuroraOS - native French port
-          Install OFF.bin at SD:/Aurora/Apps/C/OFF.bin.
-          The French OFF game data is embedded in OFF.bin and is extracted
-          automatically on first launch. No separate game folder or PC-side
-          asset copying is required.
-          INFO
-          python3 - <<'PY'
-          from pathlib import Path
-          import zipfile
-          with zipfile.ZipFile("OFF-AuroraOS-French-Native.zip", "w",
-                               compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-              z.write("package/SD/Aurora/Apps/C/OFF.bin",
-                      "SD/Aurora/Apps/C/OFF.bin")
-              z.write("package/BUILD_INFO.txt", "BUILD_INFO.txt")
-          with zipfile.ZipFile("OFF-AuroraOS-French-Native.zip") as z:
-              bad = z.testzip()
-              assert bad is None, bad
-          PY
-          test -s OFF-AuroraOS-French-Native.zip
+          echo "Built a self-contained OFF.bin for aShop."
+          echo "The original French game data is embedded in the app."
+          echo "No separate SD folder or ZIP package is produced."
 
       - name: Upload verified native app
         uses: actions/upload-artifact@v4
         with:
           name: OFF-AuroraOS-French-Native
-          path: |
-            OFF.bin
-            OFF-AuroraOS-French-Native.zip
+          path: OFF.bin
           if-no-files-found: error
           retention-days: 14
