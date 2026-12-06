@@ -190,10 +190,10 @@ static void parse_troop_message_commands(const unsigned char *b,size_t at,size_t
 static void parse_troop_event_pages(const unsigned char *b,size_t at,size_t end,
                                     OffBattleTroop *troop) {
     uint32_t count,page;
-    char speaker[48]="";
     if(!read_var(b,end,&at,&count) || count>64) return;
     for(page=0;page<count;page++) {
         uint32_t record,fid;
+        char speaker[48]="";
         if(!read_var(b,end,&at,&record)) return;
         if(!record) continue;
         while(at<end) {
