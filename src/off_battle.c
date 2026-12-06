@@ -2,35 +2,80 @@
  * The field IDs follow liblcf's RPG2003 LCF schema.
  */
 #include "off_battle.h"
-#include "lcf_reader.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static int read_var(const unsigned char *b, size_t end, size_t *p, uint32_t *out) {
+    uint32_t v = 0;
+    unsigned int n = 0;
+    unsigned char c;
+    do {
+        if (*p >= end || n++ >= 5) return 0;
+        c = b[(*p)++];
+        v = (v << 7) | (uint32_t)(c & 0x7f);
+    } while (c & 0x80);
+    *out = v;
+    return 1;
+}
+
+static int field_next(const unsigned char *b, size_t end, size_t *p,
+                      uint32_t *id, size_t *value, size_t *length) {
+    uint32_t n;
+    if (!read_var(b, end, p, id)) return 0;
+    if (*id == 0) return 2;
+    if (!read_var(b, end, p, &n) || n > end - *p) return 0;
+    *value = *p;
+    *length = (size_t)n;
+    *p += n;
+    return 1;
+}
+
+static int field_int(const unsigned char *b, size_t at, size_t len, int *out) {
+    uint32_t v;
+    size_t p = at;
+    if (!len || !read_var(b, at + len, &p, &v)) return 0;
+    *out = (int)v;
+    return 1;
+}
+
+static uint32_t field_bits(const unsigned char *b, size_t at, size_t len) {
+    uint32_t v=0; size_t i, n=len<4?len:4;
+    for(i=0;i<n;i++) v |= (uint32_t)b[at+i] << (8u*i);
+    return v;
+}
+
+static void field_string(const unsigned char *b, size_t at, size_t len,
+                         char *out, size_t cap) {
+    size_t n = len < cap - 1 ? len : cap - 1;
+    if (!cap) return;
+    memcpy(out, b + at, n);
+    out[n] = 0;
+}
 
 
 static int parse_enemy_actions(const unsigned char *b, size_t at, size_t end,
                                OffBattleEnemy *enemy) {
     uint32_t count,i;
-    if(!off_lcf_read_varb,end,&at,&count) || count>8) return 0;
+    if(!read_var(b,end,&at,&count) || count>8) return 0;
     for(i=0;i<count;i++) {
         uint32_t record,fid; size_t value,len; int rc; OffBattleEnemyAction *a;
-        if(!off_lcf_read_varb,end,&at,&record)) return 0;
+        if(!read_var(b,end,&at,&record)) return 0;
         if(!record) continue;
         a=&enemy->actions[enemy->action_count++]; memset(a,0,sizeof(*a));
         while(at<end) {
-            rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+            rc=field_next(b,end,&at,&fid,&value,&len);
             if(rc==2) break;
             if(rc!=1) return 0;
             switch(fid) {
-                case 0x01: off_lcf_field_intb,value,len,&a->kind); break;
-                case 0x02: off_lcf_field_intb,value,len,&a->basic); break;
-                case 0x03: off_lcf_field_intb,value,len,&a->skill_id); break;
-                case 0x04: off_lcf_field_intb,value,len,&a->enemy_id); break;
-                case 0x05: off_lcf_field_intb,value,len,&a->condition_type); break;
-                case 0x06: off_lcf_field_intb,value,len,&a->condition_param1); break;
-                case 0x07: off_lcf_field_intb,value,len,&a->condition_param2); break;
-                case 0x0d: off_lcf_field_intb,value,len,&a->rating); break;
+                case 0x01: field_int(b,value,len,&a->kind); break;
+                case 0x02: field_int(b,value,len,&a->basic); break;
+                case 0x03: field_int(b,value,len,&a->skill_id); break;
+                case 0x04: field_int(b,value,len,&a->enemy_id); break;
+                case 0x05: field_int(b,value,len,&a->condition_type); break;
+                case 0x06: field_int(b,value,len,&a->condition_param1); break;
+                case 0x07: field_int(b,value,len,&a->condition_param2); break;
+                case 0x0d: field_int(b,value,len,&a->rating); break;
                 default: break;
             }
         }
@@ -41,38 +86,38 @@ static int parse_enemy_actions(const unsigned char *b, size_t at, size_t end,
 static int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count, i;
-    if (!off_lcf_read_varb, end, &at, &count) || count > OFF_BATTLE_MAX_ENEMIES)
+    if (!read_var(b, end, &at, &count) || count > OFF_BATTLE_MAX_ENEMIES)
         return 0;
     for (i = 0; i < count; ++i) {
         uint32_t record, fid;
         size_t value, len;
         OffBattleEnemy *e;
         int rc;
-        if (!off_lcf_read_varb, end, &at, &record)) return 0;
+        if (!read_var(b, end, &at, &record)) return 0;
         if (record == 0) continue;
         e = &db->enemies[db->enemy_count++];
         memset(e, 0, sizeof(*e));
         e->id = (int)record;
         while (at < end) {
-            rc = off_lcf_field_nextb, end, &at, &fid, &value, &len);
+            rc = field_next(b, end, &at, &fid, &value, &len);
             if (rc == 2) break;
             if (rc != 1) return 0;
             switch (fid) {
-                case 0x01: off_lcf_field_stringb,value,len,e->name,sizeof(e->name)); break;
-                case 0x02: off_lcf_field_stringb,value,len,e->graphic,sizeof(e->graphic)); break;
-                case 0x04: off_lcf_field_intb,value,len,&e->max_hp); break;
-                case 0x05: off_lcf_field_intb,value,len,&e->max_sp); break;
-                case 0x06: off_lcf_field_intb,value,len,&e->attack); break;
-                case 0x07: off_lcf_field_intb,value,len,&e->defense); break;
-                case 0x08: off_lcf_field_intb,value,len,&e->spirit); break;
-                case 0x09: off_lcf_field_intb,value,len,&e->agility); break;
-                case 0x0b: off_lcf_field_intb,value,len,&e->exp); break;
-                case 0x0c: off_lcf_field_intb,value,len,&e->gold); break;
-                case 0x0d: off_lcf_field_intb,value,len,&e->drop_id); break;
-                case 0x0e: off_lcf_field_intb,value,len,&e->drop_rate); break;
-                case 0x15: off_lcf_field_intb,value,len,&e->critical_hit); break;
-                case 0x16: off_lcf_field_intb,value,len,&e->critical_hit_chance); break;
-                case 0x1a: off_lcf_field_intb,value,len,&e->miss); break;
+                case 0x01: field_string(b,value,len,e->name,sizeof(e->name)); break;
+                case 0x02: field_string(b,value,len,e->graphic,sizeof(e->graphic)); break;
+                case 0x04: field_int(b,value,len,&e->max_hp); break;
+                case 0x05: field_int(b,value,len,&e->max_sp); break;
+                case 0x06: field_int(b,value,len,&e->attack); break;
+                case 0x07: field_int(b,value,len,&e->defense); break;
+                case 0x08: field_int(b,value,len,&e->spirit); break;
+                case 0x09: field_int(b,value,len,&e->agility); break;
+                case 0x0b: field_int(b,value,len,&e->exp); break;
+                case 0x0c: field_int(b,value,len,&e->gold); break;
+                case 0x0d: field_int(b,value,len,&e->drop_id); break;
+                case 0x0e: field_int(b,value,len,&e->drop_rate); break;
+                case 0x15: field_int(b,value,len,&e->critical_hit); break;
+                case 0x16: field_int(b,value,len,&e->critical_hit_chance); break;
+                case 0x1a: field_int(b,value,len,&e->miss); break;
                 case 0x2a: if(!parse_enemy_actions(b,value,value+len,e)) return 0; break;
                 default: break;
             }
@@ -84,26 +129,26 @@ static int parse_enemy_records(const unsigned char *b, size_t at, size_t end,
 static int parse_troop_members(const unsigned char *b, size_t at, size_t end,
                                OffBattleTroop *t) {
     uint32_t count, i;
-    if (!off_lcf_read_varb, end, &at, &count) || count > OFF_BATTLE_MAX_MEMBERS)
+    if (!read_var(b, end, &at, &count) || count > OFF_BATTLE_MAX_MEMBERS)
         return 0;
     for (i = 0; i < count; ++i) {
         uint32_t record, fid;
         size_t value, len;
         OffBattleMember *m;
         int rc;
-        if (!off_lcf_read_varb, end, &at, &record)) return 0;
+        if (!read_var(b, end, &at, &record)) return 0;
         if (!record) continue;
         m = &t->members[t->member_count++];
         memset(m, 0, sizeof(*m));
         while (at < end) {
-            rc = off_lcf_field_nextb, end, &at, &fid, &value, &len);
+            rc = field_next(b, end, &at, &fid, &value, &len);
             if (rc == 2) break;
             if (rc != 1) return 0;
             switch (fid) {
-                case 0x01: off_lcf_field_intb,value,len,&m->enemy_id); break;
-                case 0x02: off_lcf_field_intb,value,len,&m->x); break;
-                case 0x03: off_lcf_field_intb,value,len,&m->y); break;
-                case 0x04: off_lcf_field_intb,value,len,&m->hidden); break;
+                case 0x01: field_int(b,value,len,&m->enemy_id); break;
+                case 0x02: field_int(b,value,len,&m->x); break;
+                case 0x03: field_int(b,value,len,&m->y); break;
+                case 0x04: field_int(b,value,len,&m->hidden); break;
                 default: break;
             }
         }
@@ -116,8 +161,8 @@ static void parse_troop_message_commands(const unsigned char *b,size_t at,size_t
     while(at<end && troop->dialogue_count<12) {
         uint32_t code,indent,text_len,param_count,i;
         char text[160];
-        if(!off_lcf_read_varb,end,&at,&code) || !off_lcf_read_varb,end,&at,&indent) ||
-           !off_lcf_read_varb,end,&at,&text_len) || text_len>end-at) return;
+        if(!read_var(b,end,&at,&code) || !read_var(b,end,&at,&indent) ||
+           !read_var(b,end,&at,&text_len) || text_len>end-at) return;
         (void)indent;
         text[0]=0;
         if(text_len) {
@@ -126,10 +171,10 @@ static void parse_troop_message_commands(const unsigned char *b,size_t at,size_t
             text[take]=0;
         }
         at+=text_len;
-        if(!off_lcf_read_varb,end,&at,&param_count) || param_count>1024) return;
+        if(!read_var(b,end,&at,&param_count) || param_count>1024) return;
         for(i=0;i<param_count;i++) {
             uint32_t ignored;
-            if(!off_lcf_read_varb,end,&at,&ignored)) return;
+            if(!read_var(b,end,&at,&ignored)) return;
         }
         if(code==10130 && text[0]) {
             snprintf(speaker,speaker_cap,"%s",text);
@@ -145,15 +190,15 @@ static void parse_troop_message_commands(const unsigned char *b,size_t at,size_t
 static void parse_troop_event_pages(const unsigned char *b,size_t at,size_t end,
                                     OffBattleTroop *troop) {
     uint32_t count,page;
-    if(!off_lcf_read_varb,end,&at,&count) || count>64) return;
+    if(!read_var(b,end,&at,&count) || count>64) return;
     for(page=0;page<count;page++) {
         uint32_t record,fid;
         char speaker[48]="";
-        if(!off_lcf_read_varb,end,&at,&record)) return;
+        if(!read_var(b,end,&at,&record)) return;
         if(!record) continue;
         while(at<end) {
             size_t value,len;
-            int rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+            int rc=field_next(b,end,&at,&fid,&value,&len);
             if(rc==2) break;
             if(rc!=1) return;
             if(fid==0x0c)
@@ -165,24 +210,24 @@ static void parse_troop_event_pages(const unsigned char *b,size_t at,size_t end,
 static int parse_troop_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count, i;
-    if (!off_lcf_read_varb, end, &at, &count) || count > OFF_BATTLE_MAX_TROOPS)
+    if (!read_var(b, end, &at, &count) || count > OFF_BATTLE_MAX_TROOPS)
         return 0;
     for (i = 0; i < count; ++i) {
         uint32_t record, fid;
         size_t value, len;
         OffBattleTroop *t;
         int rc;
-        if (!off_lcf_read_varb, end, &at, &record)) return 0;
+        if (!read_var(b, end, &at, &record)) return 0;
         if (!record) continue;
         t = &db->troops[db->troop_count++];
         memset(t, 0, sizeof(*t));
         t->id = (int)record;
         while (at < end) {
-            rc = off_lcf_field_nextb, end, &at, &fid, &value, &len);
+            rc = field_next(b, end, &at, &fid, &value, &len);
             if (rc == 2) break;
             if (rc != 1) return 0;
             if (fid == 0x01) {
-                off_lcf_field_stringb,value,len,t->name,sizeof(t->name));
+                field_string(b,value,len,t->name,sizeof(t->name));
             } else if (fid == 0x02) {
                 if (!parse_troop_members(b,value,value+len,t)) return 0;
             } else if (fid == 0x0b) {
@@ -198,16 +243,16 @@ static int parse_troop_records(const unsigned char *b, size_t at, size_t end,
 static int parse_actor_skills(const unsigned char *b, size_t at, size_t end,
                               OffBattleActor *actor) {
     uint32_t count,i;
-    if(!off_lcf_read_varb,end,&at,&count) || count>64) return 0;
+    if(!read_var(b,end,&at,&count) || count>64) return 0;
     for(i=0;i<count;i++) {
         uint32_t record,fid; size_t value,len; int rc,skill_id=0; 
-        if(!off_lcf_read_varb,end,&at,&record)) return 0;
+        if(!read_var(b,end,&at,&record)) return 0;
         if(!record) continue;
         while(at<end) {
-            rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+            rc=field_next(b,end,&at,&fid,&value,&len);
             if(rc==2) break;
             if(rc!=1) return 0;
-            if(fid==0x02) off_lcf_field_intb,value,len,&skill_id);
+            if(fid==0x02) field_int(b,value,len,&skill_id);
         }
         if(skill_id>0 && actor->skill_count<64)
             actor->skills[actor->skill_count++]=skill_id;
@@ -218,22 +263,22 @@ static int parse_actor_skills(const unsigned char *b, size_t at, size_t end,
 static int parse_actor_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count, i;
-    if (!off_lcf_read_varb,end,&at,&count) || count > OFF_BATTLE_MAX_ACTORS) return 0;
+    if (!read_var(b,end,&at,&count) || count > OFF_BATTLE_MAX_ACTORS) return 0;
     for (i=0;i<count;i++) {
         uint32_t record,fid; size_t value,len; int rc; OffBattleActor *a;
-        if (!off_lcf_read_varb,end,&at,&record)) return 0;
+        if (!read_var(b,end,&at,&record)) return 0;
         if (!record) continue;
         a=&db->actors[db->actor_count++]; memset(a,0,sizeof(*a)); a->id=(int)record;
         while (at<end) {
-            rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+            rc=field_next(b,end,&at,&fid,&value,&len);
             if (rc==2) break; if (rc!=1) return 0;
             switch(fid) {
-                case 0x01: off_lcf_field_stringb,value,len,a->name,sizeof(a->name)); break;
-                case 0x03: off_lcf_field_stringb,value,len,a->character,sizeof(a->character)); break;
-                case 0x07: off_lcf_field_intb,value,len,&a->initial_level); break;
-                case 0x08: off_lcf_field_intb,value,len,&a->final_level); break;
-                case 0x09: off_lcf_field_intb,value,len,&a->critical_hit); break;
-                case 0x0a: off_lcf_field_intb,value,len,&a->critical_hit_chance); break;
+                case 0x01: field_string(b,value,len,a->name,sizeof(a->name)); break;
+                case 0x03: field_string(b,value,len,a->character,sizeof(a->character)); break;
+                case 0x07: field_int(b,value,len,&a->initial_level); break;
+                case 0x08: field_int(b,value,len,&a->final_level); break;
+                case 0x09: field_int(b,value,len,&a->critical_hit); break;
+                case 0x0a: field_int(b,value,len,&a->critical_hit_chance); break;
                 case 0x3f: if(!parse_actor_skills(b,value,value+len,a)) return 0; break;
                 case 0x1f: {
                     int stat,level;
@@ -255,37 +300,37 @@ static int parse_actor_records(const unsigned char *b, size_t at, size_t end,
 static int parse_skill_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count,i;
-    if (!off_lcf_read_varb,end,&at,&count) || count>OFF_BATTLE_MAX_SKILLS) return 0;
+    if (!read_var(b,end,&at,&count) || count>OFF_BATTLE_MAX_SKILLS) return 0;
     for(i=0;i<count;i++) {
         uint32_t record,fid; size_t value,len; int rc; OffBattleSkill *s;
-        if(!off_lcf_read_varb,end,&at,&record)) return 0;
+        if(!read_var(b,end,&at,&record)) return 0;
         if(!record) continue;
         s=&db->skills[db->skill_count++]; memset(s,0,sizeof(*s)); s->id=(int)record;
         while(at<end) {
-            rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+            rc=field_next(b,end,&at,&fid,&value,&len);
             if(rc==2) break;
             if(rc!=1) return 0;
             switch(fid) {
-                case 0x01: off_lcf_field_stringb,value,len,s->name,sizeof(s->name)); break;
-                case 0x02: off_lcf_field_stringb,value,len,s->description,sizeof(s->description)); break;
-                case 0x08: off_lcf_field_intb,value,len,&s->type); break;
-                case 0x0b: off_lcf_field_intb,value,len,&s->sp_cost); break;
-                case 0x0c: off_lcf_field_intb,value,len,&s->scope); break;
-                case 0x0e: off_lcf_field_intb,value,len,&s->animation_id); break;
-                case 0x18: off_lcf_field_intb,value,len,&s->power); break;
-                case 0x15: off_lcf_field_intb,value,len,&s->physical_rate); break;
-                case 0x16: off_lcf_field_intb,value,len,&s->magical_rate); break;
-                case 0x17: off_lcf_field_intb,value,len,&s->variance); break;
-                case 0x19: off_lcf_field_intb,value,len,&s->hit); break;
-                case 0x14: off_lcf_field_intb,value,len,&s->reverse_state_effect); break;
-                case 0x2a: s->state_effects=off_lcf_field_bitsb,value,len); break;
-                case 0x2c: s->attribute_effects=off_lcf_field_bitsb,value,len); break;
-                case 0x1f: off_lcf_field_intb,value,len,&s->affect_hp); break;
-                case 0x20: off_lcf_field_intb,value,len,&s->affect_sp); break;
-                case 0x21: off_lcf_field_intb,value,len,&s->affect_attack); break;
-                case 0x22: off_lcf_field_intb,value,len,&s->affect_defense); break;
-                case 0x23: off_lcf_field_intb,value,len,&s->affect_spirit); break;
-                case 0x24: off_lcf_field_intb,value,len,&s->affect_agility); break;
+                case 0x01: field_string(b,value,len,s->name,sizeof(s->name)); break;
+                case 0x02: field_string(b,value,len,s->description,sizeof(s->description)); break;
+                case 0x08: field_int(b,value,len,&s->type); break;
+                case 0x0b: field_int(b,value,len,&s->sp_cost); break;
+                case 0x0c: field_int(b,value,len,&s->scope); break;
+                case 0x0e: field_int(b,value,len,&s->animation_id); break;
+                case 0x18: field_int(b,value,len,&s->power); break;
+                case 0x15: field_int(b,value,len,&s->physical_rate); break;
+                case 0x16: field_int(b,value,len,&s->magical_rate); break;
+                case 0x17: field_int(b,value,len,&s->variance); break;
+                case 0x19: field_int(b,value,len,&s->hit); break;
+                case 0x14: field_int(b,value,len,&s->reverse_state_effect); break;
+                case 0x2a: s->state_effects=field_bits(b,value,len); break;
+                case 0x2c: s->attribute_effects=field_bits(b,value,len); break;
+                case 0x1f: field_int(b,value,len,&s->affect_hp); break;
+                case 0x20: field_int(b,value,len,&s->affect_sp); break;
+                case 0x21: field_int(b,value,len,&s->affect_attack); break;
+                case 0x22: field_int(b,value,len,&s->affect_defense); break;
+                case 0x23: field_int(b,value,len,&s->affect_spirit); break;
+                case 0x24: field_int(b,value,len,&s->affect_agility); break;
                 default: break;
             }
         }
@@ -296,30 +341,30 @@ static int parse_skill_records(const unsigned char *b, size_t at, size_t end,
 static int parse_item_records(const unsigned char *b, size_t at, size_t end,
                               OffBattleDatabase *db) {
     uint32_t count,i;
-    if(!off_lcf_read_varb,end,&at,&count) || count>OFF_BATTLE_MAX_ITEMS) return 0;
+    if(!read_var(b,end,&at,&count) || count>OFF_BATTLE_MAX_ITEMS) return 0;
     for(i=0;i<count;i++) {
         uint32_t record,fid; size_t value,len; int rc; OffBattleItem *it;
-        if(!off_lcf_read_varb,end,&at,&record)) return 0;
+        if(!read_var(b,end,&at,&record)) return 0;
         if(!record) continue;
         it=&db->items[db->item_count++]; memset(it,0,sizeof(*it)); it->id=(int)record;
         while(at<end) {
-            rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+            rc=field_next(b,end,&at,&fid,&value,&len);
             if(rc==2) break;
             if(rc!=1) return 0;
             switch(fid) {
-                case 0x01: off_lcf_field_stringb,value,len,it->name,sizeof(it->name)); break;
-                case 0x02: off_lcf_field_stringb,value,len,it->description,sizeof(it->description)); break;
-                case 0x03: off_lcf_field_intb,value,len,&it->type); break;
-                case 0x05: off_lcf_field_intb,value,len,&it->price); break;
-                case 0x06: off_lcf_field_intb,value,len,&it->uses); break;
-                case 0x20: off_lcf_field_intb,value,len,&it->recover_hp_rate); break;
-                case 0x21: off_lcf_field_intb,value,len,&it->recover_hp); break;
-                case 0x22: off_lcf_field_intb,value,len,&it->recover_sp_rate); break;
-                case 0x23: off_lcf_field_intb,value,len,&it->recover_sp); break;
-                case 0x26: off_lcf_field_intb,value,len,&it->ko_only); break;
-                case 0x35: off_lcf_field_intb,value,len,&it->skill_id); break;
-                case 0x40: it->state_set=off_lcf_field_bitsb,value,len); break;
-                case 0x43: off_lcf_field_intb,value,len,&it->state_chance); break;
+                case 0x01: field_string(b,value,len,it->name,sizeof(it->name)); break;
+                case 0x02: field_string(b,value,len,it->description,sizeof(it->description)); break;
+                case 0x03: field_int(b,value,len,&it->type); break;
+                case 0x05: field_int(b,value,len,&it->price); break;
+                case 0x06: field_int(b,value,len,&it->uses); break;
+                case 0x20: field_int(b,value,len,&it->recover_hp_rate); break;
+                case 0x21: field_int(b,value,len,&it->recover_hp); break;
+                case 0x22: field_int(b,value,len,&it->recover_sp_rate); break;
+                case 0x23: field_int(b,value,len,&it->recover_sp); break;
+                case 0x26: field_int(b,value,len,&it->ko_only); break;
+                case 0x35: field_int(b,value,len,&it->skill_id); break;
+                case 0x40: it->state_set=field_bits(b,value,len); break;
+                case 0x43: field_int(b,value,len,&it->state_chance); break;
                 default: break;
             }
         }
@@ -330,22 +375,22 @@ static int parse_item_records(const unsigned char *b, size_t at, size_t end,
 static int parse_state_records(const unsigned char *b, size_t at, size_t end,
                                OffBattleDatabase *db) {
     uint32_t count,i;
-    if(!off_lcf_read_varb,end,&at,&count) || count>OFF_BATTLE_MAX_STATES) return 0;
+    if(!read_var(b,end,&at,&count) || count>OFF_BATTLE_MAX_STATES) return 0;
     for(i=0;i<count;i++) {
         uint32_t record,fid; size_t value,len; int rc; OffBattleState *s;
-        if(!off_lcf_read_varb,end,&at,&record)) return 0;
+        if(!read_var(b,end,&at,&record)) return 0;
         if(!record) continue;
         s=&db->states[db->state_count++]; memset(s,0,sizeof(*s)); s->id=(int)record;
         while(at<end) {
-            rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+            rc=field_next(b,end,&at,&fid,&value,&len);
             if(rc==2) break;
             if(rc!=1) return 0;
             switch(fid) {
-                case 0x01: off_lcf_field_stringb,value,len,s->name,sizeof(s->name)); break;
-                case 0x04: off_lcf_field_intb,value,len,&s->priority); break;
-                case 0x05: off_lcf_field_intb,value,len,&s->restriction); break;
-                case 0x15: off_lcf_field_intb,value,len,&s->hold_turn); break;
-                case 0x16: off_lcf_field_intb,value,len,&s->auto_release_prob); break;
+                case 0x01: field_string(b,value,len,s->name,sizeof(s->name)); break;
+                case 0x04: field_int(b,value,len,&s->priority); break;
+                case 0x05: field_int(b,value,len,&s->restriction); break;
+                case 0x15: field_int(b,value,len,&s->hold_turn); break;
+                case 0x16: field_int(b,value,len,&s->auto_release_prob); break;
                 default: break;
             }
         }
@@ -359,10 +404,10 @@ static void parse_system_sound(const unsigned char *b,size_t at,size_t end,
                                char *name,size_t cap) {
     uint32_t fid; size_t value,len;
     while(at<end) {
-        int rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+        int rc=field_next(b,end,&at,&fid,&value,&len);
         if(rc==2)break;
         if(rc!=1)break;
-        if(fid==0x01)off_lcf_field_stringb,value,len,name,cap);
+        if(fid==0x01)field_string(b,value,len,name,cap);
     }
 }
 
@@ -370,11 +415,11 @@ static void parse_system_background(const unsigned char *b,size_t at,size_t end,
                                     OffBattleDatabase *db) {
     uint32_t fid; size_t value,len;
     while(at<end) {
-        int rc=off_lcf_field_nextb,end,&at,&fid,&value,&len);
+        int rc=field_next(b,end,&at,&fid,&value,&len);
         if(rc==2)break;
         if(rc!=1)break;
         if(fid==0x54)
-            off_lcf_field_stringb,value,len,db->test_background,sizeof(db->test_background));
+            field_string(b,value,len,db->test_background,sizeof(db->test_background));
         else if(fid==0x2d)parse_system_sound(b,value,value+len,db->battle_se,sizeof(db->battle_se));
         else if(fid==0x2f)parse_system_sound(b,value,value+len,db->enemy_attack_se,sizeof(db->enemy_attack_se));
         else if(fid==0x30)parse_system_sound(b,value,value+len,db->enemy_damaged_se,sizeof(db->enemy_damaged_se));
@@ -413,7 +458,7 @@ int off_battle_database_load(const char *game_dir, OffBattleDatabase *out) {
     while (at < (size_t)size) {
         uint32_t id;
         size_t value, len;
-        int rc = off_lcf_field_nextb,(size_t)size,&at,&id,&value,&len);
+        int rc = field_next(b,(size_t)size,&at,&id,&value,&len);
         if (rc == 2) break;
         if (rc != 1) { free(b); return 0; }
         if (id == 0x16) {
