@@ -226,7 +226,7 @@ static void battle_decode_text(const char *src,char *dst,size_t cap) {
     size_t i=0,o=0;
     while(src[i] && o+2<cap) {
         unsigned char ch=(unsigned char)src[i++];
-        if(ch=='\\\\' && src[i]) {
+        if(ch=='\\' && src[i]) {
             char tag=src[i++];
             if(tag=='C' || tag=='N') {
                 if(src[i]=='[') {
