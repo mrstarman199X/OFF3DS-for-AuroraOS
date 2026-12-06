@@ -1,4 +1,4 @@
-name: Build OFF native French port for AuroraOS
+name: Build complete OFF game on AuroraOS
 
 on:
   workflow_dispatch:
@@ -11,70 +11,109 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     container:
       image: devkitpro/devkitarm:20260610
+      options: --user root
     steps:
+      - name: Check out OFF game data and packaging
+        uses: actions/checkout@v4
+
+      - name: Check out the adapted RPG Maker engine
+        uses: actions/checkout@v4
+        with:
+          repository: mrstarman199X/EasyRPG-for-AuroraOS
+          ref: off-native-game-integration
+          path: EasyRPG
+
+      - name: Get official AuroraOS SDK
+        uses: actions/checkout@v4
+        with:
+          repository: TeamAuroraOS/AuroraOS
+          path: EasyRPG/AuroraOS
+
       - name: Prepare remote build environment
         shell: bash
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 git ca-certificates ffmpeg
+          apt-get install -y --no-install-recommends python3-pip git ca-certificates ffmpeg
+          python3 -m pip install --break-system-packages --upgrade "meson>=1.3.0" pillow
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
-          "$DEVKITPRO/devkitARM/bin/arm-none-eabi-gcc" --version
+          "$DEVKITPRO/devkitARM/bin/arm-none-eabi-g++" --version
+          meson --version
 
-      - name: Check out native OFF source
-        uses: actions/checkout@v4
+      - name: Build ARM946E-S static dependencies
+        working-directory: EasyRPG
+        env:
+          AURORA_PORTLIBS: ${{ github.workspace }}/EasyRPG/builds/auroraos/portlibs
+          JOBS: 2
+        run: bash ./builds/auroraos/build_portlibs.sh
 
-      - name: Get official AuroraOS SDK
-        shell: bash
-        run: git clone --depth 1 https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
+      - name: Configure native RPG Maker engine for Old 3DS
+        working-directory: EasyRPG
+        env:
+          PKG_CONFIG_PATH: ${{ github.workspace }}/EasyRPG/builds/auroraos/portlibs/lib/pkgconfig:${{ github.workspace }}/EasyRPG/builds/auroraos/portlibs/share/pkgconfig
+          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/EasyRPG/builds/auroraos/portlibs/lib/pkgconfig:${{ github.workspace }}/EasyRPG/builds/auroraos/portlibs/share/pkgconfig
+          AURORA_SDK: ${{ github.workspace }}/EasyRPG/AuroraOS/sdk
+          AURORA_PORTLIBS: ${{ github.workspace }}/EasyRPG/builds/auroraos/portlibs
+        run: |
+          cmake -S . -B build-auroraos -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=builds/auroraos/arm946e-s-toolchain.cmake \
+            -DPLAYER_TARGET_PLATFORM=AuroraOS \
+            -DAURORA_SDK="$AURORA_SDK" \
+            -DAURORA_PORTLIBS="$AURORA_PORTLIBS" \
+            -DPLAYER_WITH_FREETYPE=OFF \
+            -DPLAYER_WITH_LHASA=OFF \
+            -DPLAYER_WITH_NLOHMANN_JSON=OFF \
+            -DPLAYER_ENABLE_TESTS=OFF \
+            -DPLAYER_ENABLE_BENCHMARKS=OFF \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG"
 
-      - name: Compile native OFF app and embed French game data
-        shell: bash
+      - name: Build OFF-native application
+        working-directory: EasyRPG
+        run: |
+          cmake --build build-auroraos --target easyrpg-player-bin --parallel 2
+          test -s build-auroraos/OFF.bin
+          python3 -c "from pathlib import Path; p=Path('build-auroraos/OFF.bin'); d=p.read_bytes(); assert d[:4] == b'AURC'; assert len(d) > 36; print(f'AURC engine package verified: {len(d):,} bytes')"
+          arm-none-eabi-size build-auroraos/easyrpg-player.elf
+
+      - name: Embed the complete original French OFF data
         run: |
           set -euo pipefail
-          export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
-          mkdir -p AuroraOS/OFF_Port
-          cp -R src/. AuroraOS/OFF_Port/
-          cd AuroraOS
-          python3 sdk/aurcc.py build OFF_Port -o "$GITHUB_WORKSPACE/OFF.bin" -O 2
-          test -s "$GITHUB_WORKSPACE/OFF.bin"
-
-          cd "$GITHUB_WORKSPACE"
-          python3 tools/append_off_pack.py --app OFF.bin --root .
+          python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --root .
           python3 - <<'PY'
-          import os, struct
-          p = "OFF.bin"
+          import os, struct, zipfile
+          p = "EasyRPG/build-auroraos/OFF.bin"
           with open(p, "rb") as f:
-              data = f.read(36)
+              header = f.read(36)
               f.seek(-16, os.SEEK_END)
               footer = f.read(16)
-          assert data[:4] == b"AURC", "missing AuroraOS C-app header"
-          payload_size = struct.unpack_from("<I", data, 8)[0]
+          assert header[:4] == b"AURC", "missing AuroraOS app header"
+          payload_size = struct.unpack_from("<I", header, 8)[0]
           assert 36 + payload_size <= os.path.getsize(p), "invalid AURC payload length"
-          assert footer[:7] == b"OFFPK01" and footer[7] == 0, "missing embedded OFF pack"
+          assert footer[:8] == b"OFFPK01\\0", "missing embedded OFF archive"
           offset, size = struct.unpack("<II", footer[8:])
-          assert offset + size == os.path.getsize(p) - 16, "invalid OFF pack bounds"
-          print("Verified AURC header and embedded OFF data pack")
-          print(f"OFF.bin: {os.path.getsize(p):,} bytes")
+          assert offset + size == os.path.getsize(p) - 16, "invalid OFF archive bounds"
+          with open(p, "rb") as f:
+              f.seek(offset)
+              with zipfile.ZipFile(f) as z:
+                  assert z.testzip() is None, "embedded OFF archive failed CRC validation"
+                  names = z.namelist()
+                  assert "OFF.fr/RPG_RT.ldb" in names and "OFF.fr/RPG_RT.lmt" in names
+                  print(f"Verified {len(names)} original game files in the embedded OFF archive")
+          size = os.path.getsize(p)
+          limit = 8 * 1024 * 1024
+          print(f"Final OFF.bin: {size:,} bytes (aShop limit: {limit:,})")
+          if size > limit:
+              print(f"::warning::OFF.bin exceeds the aShop limit by {size-limit:,} bytes; the complete build is retained for testing.")
           PY
 
-          APP_SIZE=$(stat -c%s OFF.bin)
-          SHOP_LIMIT=$((8 * 1024 * 1024))
-          echo "OFF.bin size: ${APP_SIZE} bytes (aShop limit: ${SHOP_LIMIT} bytes)"
-          if [ "$APP_SIZE" -le "$SHOP_LIMIT" ]; then
-            echo "::notice::OFF.bin is within the 8 MiB aShop upload limit."
-          else
-            OVER=$((APP_SIZE - SHOP_LIMIT))
-            echo "::warning::OFF.bin exceeds the 8 MiB aShop upload limit by ${OVER} bytes; it is a build artifact, not yet publishable on aShop."
-          fi
-          echo "The original French game data is embedded in the app."
-          echo "No separate SD folder or ZIP package is produced."
-
-      - name: Upload verified native app
+      - name: Upload complete OFF application
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-French-Native
-          path: OFF.bin
+          name: OFF-AuroraOS-French-Full-Engine
+          path: EasyRPG/build-auroraos/OFF.bin
           if-no-files-found: error
           retention-days: 14
