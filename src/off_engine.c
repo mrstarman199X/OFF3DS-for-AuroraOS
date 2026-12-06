@@ -489,12 +489,12 @@ static void draw_map(const OffMap *m, const GfxImage *chip, int camx, int camy, 
         gfx_circle(SCREEN_TOP,px,py,2,RGB(35,35,35));
     }
     gfx_rect(SCREEN_BOTTOM,0,0,320,240,RGB(17,19,23));
-    gfx_print(SCREEN_BOTTOM,10,10,FONT_TITLE,COLOR_WHITE,"OFF - Map Runtime");
-    gfx_print(SCREEN_BOTTOM,10,43,FONT_REGULAR,COLOR_WHITE,"Map 0001  |  Chipset %d",m->chipset);
+    gfx_print(SCREEN_BOTTOM,10,10,FONT_TITLE,COLOR_WHITE,"OFF");
+    gfx_print(SCREEN_BOTTOM,10,43,FONT_REGULAR,COLOR_WHITE,"Zone %d",m->chipset);
     gfx_print(SCREEN_BOTTOM,10,67,FONT_SMALL,COLOR_GRAY,"%d x %d tiles | %d events",m->width,m->height,m->event_count);
-    gfx_print(SCREEN_BOTTOM,10,104,FONT_SMALL,COLOR_WHITE,"D-Pad: move Batter");
-    gfx_print(SCREEN_BOTTOM,10,126,FONT_SMALL,COLOR_WHITE,"X: next map   B: quit");
-    gfx_print(SCREEN_BOTTOM,10,202,FONT_SMALL,COLOR_GRAY,"FPS %d",app_fps());
+    gfx_print(SCREEN_BOTTOM,10,104,FONT_SMALL,COLOR_WHITE,"D-Pad: move   A: interact");
+    gfx_print(SCREEN_BOTTOM,10,126,FONT_SMALL,COLOR_WHITE,"B: return");
+    gfx_print(SCREEN_BOTTOM,10,202,FONT_SMALL,COLOR_GRAY," ");
 }
 static void latin1_text(const char *src, char *dst, size_t cap) {
     size_t i=0,o=0;
@@ -605,6 +605,58 @@ static int run_opening_sequence(const char *game_dir, const OffMap *m, int *map_
     return transferred;
 }
 
+
+/* Execute the active map event's basic interaction stream. Event commands are
+ * retained per event while parsing the LCF map, rather than accidentally
+ * sharing the first event's command list. */
+static int interact_map_event(const char *game_dir, OffMap *map, int px, int py,
+                              int facing_x, int facing_y,
+                              int *next_map, int *next_x, int *next_y) {
+    int i, e;
+    for (e = 0; e < map->event_count; ++e) {
+        OffEvent *ev = &map->events[e];
+        char message[640] = "";
+        if (ev->x != px + facing_x || ev->y != py + facing_y) continue;
+        for (i = 0; i < ev->command_count; ++i) {
+            OffCommand *c = &map->commands[ev->command_start + i];
+            if (c->code == 10110 || c->code == 20110) {
+                size_t used = strlen(message), add = strlen(c->text);
+                if (used && used + 1 < sizeof(message)) message[used++] = '\\n';
+                if (used + add < sizeof(message)) memcpy(message + used, c->text, add + 1);
+                if (c->code == 10110 && message[0] && i + 1 < ev->command_count &&
+                    map->commands[ev->command_start + i + 1].code == 20110) continue;
+                show_game_message(message);
+                message[0] = 0;
+            } else if (c->code == 11510) {
+                play_bgm(game_dir, c->text, c->param_count > 1 ? c->params[1] : 100);
+            } else if (c->code == 11520) {
+                stop_bgm();
+            } else if (c->code == 10810 && c->param_count >= 3) {
+                *next_map = c->params[0];
+                *next_x = c->params[1];
+                *next_y = c->params[2];
+                return *next_map > 0;
+            } else if (c->code == 11110) {
+                char path[800];
+                GfxImage *pic;
+                snprintf(path, sizeof(path), "%s/Picture/%s.png", game_dir, c->text);
+                pic = gfx_image_load(path);
+                if (pic) {
+                    gfx_clear(SCREEN_TOP, RGB(0,0,0));
+                    gfx_image_scaled(SCREEN_TOP, pic, 0, 0, 400, 240);
+                    gfx_image_free(pic);
+                    gfx_present();
+                }
+            } else if (c->code == 11130) {
+                gfx_clear(SCREEN_TOP, RGB(0,0,0));
+            }
+        }
+        if (message[0]) show_game_message(message);
+        return 0;
+    }
+    return 0;
+}
+
 OffBattleDatabase off_battle_db;
 int off_battle_db_valid = 0;
 
@@ -613,7 +665,7 @@ int off_engine_run(const char *game_dir) {
     OffMap map = {0};
     GfxImage *chip = 0;
     int cx = 0, cy = 0, map_id = 1, player_x = 10, player_y = 7;
-    int intro_done = 0;
+    int intro_done = 0, facing_x = 0, facing_y = 1;
     off_battle_db_valid = off_battle_database_load(game_dir, &off_battle_db);
     load_start_position(game_dir, &map_id, &player_x, &player_y);
 
@@ -694,16 +746,19 @@ int off_engine_run(const char *game_dir) {
                     stop_bgm();
                     return 0;
                 }
-                if (k & KEY_RIGHT) player_x++;
-                if (k & KEY_LEFT) player_x--;
-                if (k & KEY_DOWN) player_y++;
-                if (k & KEY_UP) player_y--;
-                if (k & KEY_X) {
-                    if (chip) { gfx_image_free(chip); chip = 0; }
-                    map_free(&map);
-                    map_id++;
-                    map_change = 1;
-                    break;
+                if (k & KEY_RIGHT) { facing_x=1; facing_y=0; player_x++; }
+                else if (k & KEY_LEFT) { facing_x=-1; facing_y=0; player_x--; }
+                else if (k & KEY_DOWN) { facing_x=0; facing_y=1; player_y++; }
+                else if (k & KEY_UP) { facing_x=0; facing_y=-1; player_y--; }
+                if (k & KEY_A) {
+                    int target_map=map_id, target_x=player_x, target_y=player_y;
+                    if (interact_map_event(game_dir, &map, player_x, player_y,
+                                           facing_x, facing_y,
+                                           &target_map, &target_x, &target_y)) {
+                        map_id=target_map; player_x=target_x; player_y=target_y;
+                        if (chip) { gfx_image_free(chip); chip=0; }
+                        map_free(&map); map_change=1; break;
+                    }
                 }
                 if (player_x < 0) player_x = 0;
                 if (player_y < 0) player_y = 0;
