@@ -248,7 +248,12 @@ int off_battle_run_test(const char *game_dir,int troop_id) {
         images[foe_n]=gfx_image_load(path);
         foe_n++;
     }
-    if(!foe_n)return 0;
+    if(!foe_n) {
+        for(i=0;i<OFF_BATTLE_MAX_MEMBERS;i++)
+            if(images[i]) gfx_image_free(images[i]);
+        if(background) gfx_image_free(background);
+        return 0;
+    }
     while(app_loop() && !done) {
         uint32_t k=hid_keys_down();
         if(party[0].alive && party[0].gauge<10000)
