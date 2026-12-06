@@ -59,9 +59,15 @@ typedef struct {
 } OffBattleState;
 
 typedef struct {
-    int id, member_count;
+    char speaker[48];
+    char text[160];
+} OffBattleDialogue;
+
+typedef struct {
+    int id, member_count, dialogue_count;
     char name[64];
     OffBattleMember members[OFF_BATTLE_MAX_MEMBERS];
+    OffBattleDialogue dialogue[12];
 } OffBattleTroop;
 
 typedef struct {
