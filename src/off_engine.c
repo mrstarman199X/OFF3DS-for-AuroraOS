@@ -684,6 +684,10 @@ int off_engine_run(const char *game_dir) {
 
             while (app_loop()) {
                 uint32_t k = hid_keys_down();
+                if (k & KEY_Y) {
+                    off_battle_run_test(game_dir, 7);
+                    continue;
+                }
                 if (k & KEY_B) {
                     if (chip) gfx_image_free(chip);
                     map_free(&map);
