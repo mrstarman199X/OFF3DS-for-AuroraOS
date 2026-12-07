@@ -105,6 +105,7 @@ static int copy_file(const char *source, const char *destination) {
     unsigned char buffer[COPY_BUFFER_SIZE];
     FILE *in = fopen(source, "rb");
     FILE *out;
+    int ok = 1;
     if (!in) return 0;
     out = fopen(destination, "wb");
     if (!out) {
@@ -114,30 +115,25 @@ static int copy_file(const char *source, const char *destination) {
     for (;;) {
         size_t got = fread(buffer, 1, sizeof(buffer), in);
         if (got && fwrite(buffer, 1, got, out) != got) {
-            fclose(in);
-            fclose(out);
-            return 0;
+            ok = 0;
+            break;
         }
         copied_bytes += got;
         if (got == 0) {
-            if (ferror(in)) {
-                fclose(in);
-                fclose(out);
-                return 0;
-            }
+            if (ferror(in)) ok = 0;
             break;
         }
         if (copied_bytes >= next_ui_bytes) {
             next_ui_bytes = copied_bytes + UI_STEP_BYTES;
             if (!pump_progress()) {
-                fclose(in);
-                fclose(out);
-                return 0;
+                ok = 0;
+                break;
             }
         }
     }
-    if (fclose(in) != 0 || fclose(out) != 0)
-        return 0;
+    if (fclose(in) != 0) ok = 0;
+    if (fclose(out) != 0) ok = 0;
+    if (!ok) return 0;
     ++copied_files;
     return 1;
 }
@@ -221,10 +217,6 @@ int off_data_pack_prepare(char *out, size_t capacity) {
         strcpy(out, root);
         return 1;
     }
-    if (!valid_game(source_db) || !valid_game(source_lmt)) {
-        /* stat() on a file path is checked separately below; this branch is
-           replaced by the direct ROMFS database checks in the next lines. */
-    }
     {
         struct stat st;
         if (stat(source_db, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 12 ||
@@ -268,11 +260,15 @@ int off_data_pack_prepare(char *out, size_t capacity) {
         strcpy(pack_error, "Could not verify the copied OFF game data");
         return 0;
     }
-    if (fwrite("OFFROMFS", 1, 8, file) != 8 || fflush(file) != 0 ||
-        fclose(file) != 0 || rename(marker_tmp, marker) != 0) {
-        remove(marker_tmp);
-        strcpy(pack_error, "Could not finish the OFF data installation");
-        return 0;
+    {
+        int marker_ok = fwrite("OFFROMFS", 1, 8, file) == 8;
+        if (fflush(file) != 0) marker_ok = 0;
+        if (fclose(file) != 0) marker_ok = 0;
+        if (!marker_ok || rename(marker_tmp, marker) != 0) {
+            remove(marker_tmp);
+            strcpy(pack_error, "Could not finish the OFF data installation");
+            return 0;
+        }
     }
     if (snprintf(out, capacity, "%s", root) >= (int)capacity) {
         strcpy(pack_error, "The OFF data path is too long");
