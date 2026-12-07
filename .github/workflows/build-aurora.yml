@@ -58,6 +58,75 @@ jobs:
       - name: Validate packaging scripts
         run: python3 -m py_compile tools/append_off_pack.py tools/build_off_banner.py
 
+      - name: Smoke-test original audio packing and animated BNR generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/off-smoke"
+          python3 - "$RUNNER_TEMP/off-smoke" <<'PY'
+          import math, pathlib, struct, sys, wave, zipfile
+          from PIL import Image, ImageDraw
+          root = pathlib.Path(sys.argv[1])
+          rate = 16000
+          wav_path = root / "sample.wav"
+          with wave.open(str(wav_path), "wb") as w:
+              w.setnchannels(2); w.setsampwidth(2); w.setframerate(rate)
+              frames = bytearray()
+              for i in range(rate * 3):
+                  s = int(5000 * math.sin(2 * math.pi * 440 * i / rate))
+                  frames.extend(struct.pack("<hh", s, s))
+              w.writeframes(frames)
+          images = []
+          for i in range(26):
+              im = Image.new("RGB", (400, 240), (i * 7 % 256, i * 13 % 256, i * 19 % 256))
+              d = ImageDraw.Draw(im)
+              d.rectangle((i * 7, 32, i * 7 + 80, 160), fill=(255 - i * 5, 40 + i * 3, 200 - i * 4))
+              images.append(im)
+          gif = root / "test.gif"
+          images[0].save(gif, save_all=True, append_images=images[1:],
+                         duration=[140 if i % 2 == 0 else 280 for i in range(26)],
+                         loop=0, disposal=2)
+          icon = Image.new("RGBA", (48, 48), (18, 25, 34, 255))
+          ImageDraw.Draw(icon).ellipse((7, 7, 41, 41), fill=(80, 190, 110, 255))
+          icon.save(root / "mask-test.png", optimize=True)
+          with zipfile.ZipFile(root / "source.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(wav_path, "OFF.fr/Music/sample.wav")
+              z.writestr("OFF.fr/Picture/test.png", icon.tobytes())
+          PY
+          ffmpeg -nostdin -y -v error -f lavfi -i "sine=frequency=330:duration=3" -ac 1 -ar 22050 -codec:a libmp3lame "$RUNNER_TEMP/off-smoke/ending.mp3"
+          python3 - "$RUNNER_TEMP/off-smoke" <<'PY'
+          import pathlib, sys, zipfile
+          root = pathlib.Path(sys.argv[1])
+          src = root / "source.zip"
+          with zipfile.ZipFile(src, "a") as z:
+              z.write(root / "ending.mp3", "OFF.fr/Music/ending.mp3")
+          (root / "OFF.bin").write_bytes(b"AURC" + bytes(32))
+          PY
+          python3 tools/append_off_pack.py --app "$RUNNER_TEMP/off-smoke/OFF.bin" --source-zip "$RUNNER_TEMP/off-smoke/source.zip"
+          python3 - "$RUNNER_TEMP/off-smoke" <<'PY'
+          import pathlib, struct, sys, zipfile
+          root = pathlib.Path(sys.argv[1]); app = root / "OFF.bin"
+          with app.open("rb") as f:
+              f.seek(-16, 2); footer = f.read(16)
+              assert footer[:8] == b"OFFPK01\0"
+              offset, size = struct.unpack("<II", footer[8:])
+              f.seek(offset)
+              with zipfile.ZipFile(f) as z:
+                  assert "OFF.fr/Music/ending.mp3" in z.namelist()
+                  for name in ("OFF.fr/Music/sample.wav", "OFF.fr/Music/ending.mp3"):
+                      data = z.read(name)
+                      assert data[:4] == b"RIFF" and struct.unpack_from("<H", data, 20)[0] == 0x11
+                      assert z.getinfo(name).compress_type == zipfile.ZIP_STORED
+          PY
+          python3 tools/build_off_banner.py \
+            --gif "$RUNNER_TEMP/off-smoke/test.gif" \
+            --jingle "$RUNNER_TEMP/off-smoke/sample.wav" \
+            --icon "$RUNNER_TEMP/off-smoke/mask-test.png" \
+            --export-icon "$RUNNER_TEMP/off-smoke/aShop-icon.png" \
+            --banner-studio "$GITHUB_WORKSPACE/BannerStudio" \
+            --output "$RUNNER_TEMP/off-smoke/test.bnr"
+          echo "Audio archive and animated BNR smoke tests passed."
+
       - name: Retrieve original OFF game and Home Menu assets
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
         env:
