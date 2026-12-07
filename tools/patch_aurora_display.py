@@ -119,7 +119,7 @@ replace_once("src/player.cpp",
 # The Aurora display uses the official 416x240 widescreen game viewport. This
 # exposes only existing map tiles; no map files or events are enlarged/edited.
 replace_once("src/platform/auroraos/ui.h",
-    "\tvoid UpdateDisplay() override;\n",
+    "    void UpdateDisplay() override;\n",
     "\tvoid UpdateDisplay() override;\n"
     "\tvoid DrawScene() override;\n")
 
@@ -142,7 +142,7 @@ replace_once("src/platform/auroraos/ui.cpp",
     "\ttouch_enabled_ = vcfg.touch_ui.Get();\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
-    "\tmain_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n",
+    "    main_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n",
     "\tmain_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
     "\tbackground_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
     "\tui_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));\n"
