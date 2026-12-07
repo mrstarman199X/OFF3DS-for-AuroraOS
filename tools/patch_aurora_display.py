@@ -124,6 +124,11 @@ replace_once("src/platform/auroraos/ui.h",
     "    void DrawScene() override;\n")
 
 replace_once("src/platform/auroraos/ui.h",
+    "    void DrawScene() override;\n",
+    "    void DrawScene() override;\n"
+    "    bool vChangeDisplaySurfaceResolution(int new_width, int new_height) override;\n")
+
+replace_once("src/platform/auroraos/ui.h",
     "    bool stretch_ = false;\n"
     "    bool touch_enabled_ = true;\n",
     "    bool touch_enabled_ = true;\n"
@@ -144,6 +149,20 @@ replace_once("src/platform/auroraos/ui.cpp",
 replace_once("src/platform/auroraos/ui.cpp",
     '#include "bitmap.h"\n',
     '#include <array>\n#include "bitmap.h"\n#include "graphics.h"\n#include "transition.h"\n')
+
+replace_once("src/platform/auroraos/ui.cpp",
+    "AuroraUi::~AuroraUi() = default;\n",
+    "bool AuroraUi::vChangeDisplaySurfaceResolution(int new_width, int new_height) {\n"
+    "    if (new_width <= 0 || new_height <= 0) return false;\n"
+    "    current_display_mode.width = new_width;\n"
+    "    current_display_mode.height = new_height;\n"
+    "    main_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 255));\n"
+    "    background_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 255));\n"
+    "    ui_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 0));\n"
+    "    overlay_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 0));\n"
+    "    return true;\n"
+    "}\n\n"
+    "AuroraUi::~AuroraUi() = default;\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     "    stretch_ = vcfg.stretch.Get();\n"
