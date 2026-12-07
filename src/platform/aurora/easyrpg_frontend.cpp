@@ -838,71 +838,22 @@ void RETRO_CALLCONV video_refresh(const void *data, unsigned width,
 } // namespace
 
 extern "C" int off_easyrpg_application_main(void) {
-    /* Holding A while launching OFF opens its patch manager; normal launch plays immediately. */
-    const bool launch_patch_menu = (hid_keys_held() & KEY_A) != 0;
-    char game_dir[640] = {};
+    /* Holding A no longer opens an image-cache installer: ROMFS is read-only.
+       The game is ready immediately, and writable saves stay in app_dir(). */
+    char game_dir[64] = {};
     if (!off_choose_game_directory(game_dir, sizeof(game_dir))) {
         gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
         gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
         gfx_print(SCREEN_TOP, 16, 20, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_BOTTOM, 10, 24, FONT_REGULAR, COLOR_WHITE,
-                  "Embedded OFF data could not be prepared");
-        gfx_print(SCREEN_BOTTOM, 10, 54, FONT_SMALL, COLOR_GRAY,
-                  "%s", off_data_pack_error());
-        gfx_print(SCREEN_BOTTOM, 10, 86, FONT_SMALL, COLOR_GRAY,
-                  "Check the game data embedded in OFF.bin");
+        gfx_print(SCREEN_BOTTOM, 10, 30, FONT_REGULAR, COLOR_WHITE,
+                  "Embedded OFF game data is unavailable");
         while (app_loop() && !(hid_keys_down() & KEY_START)) {}
         return 1;
     }
 
     system_path = app_dir();
-    save_path = game_dir;
+    save_path = app_dir();
     off_active_game_dir = game_dir;
-
-    bool launch_game = false;
-    const bool patch_installed = off_patch_is_installed(game_dir);
-    /* First install needs the builder; later launches enter it only with A held. */
-    bool enter_menu = !patch_installed || launch_patch_menu;
-    while (!launch_game && app_loop()) {
-        if (!enter_menu) { launch_game = true; break; }
-        const int action = off_patch_manager_menu(game_dir);
-        if (action == 2) {
-            if (off_confirm_delete_patch(game_dir)) {
-                unsigned deleted = 0;
-                if (!off_purification_begin(game_dir)) return 0;
-                const bool ok = off_delete_image_cache(game_dir, &deleted) != 0;
-                /* Even a partial delete invalidates the installed marker. */
-                off_patch_remove_marker(game_dir);
-                off_purification_finish(game_dir, ok);
-            }
-            enter_menu = true;
-            continue;
-        }
-        if (action == 1) {
-            prep_started_ms = 0;
-            if (!off_purification_begin(game_dir)) return 0;
-            /* A failed rebuild must never leave an old marker claiming success. */
-            off_patch_remove_marker(game_dir);
-            if (!off_prepare_image_cache(game_dir, off_aurora_preprocess_progress)) {
-                prep_banner_end();
-                off_purification_finish(game_dir, false);
-                enter_menu = true;
-                continue;
-            }
-            prep_banner_end();
-            if (!off_patch_write_marker(game_dir)) {
-                off_purification_finish(game_dir, false);
-                enter_menu = true;
-                continue;
-            }
-            off_purification_finish(game_dir, true);
-            enter_menu = true;
-            continue;
-        }
-        launch_game = true;
-    }
-    if (!launch_game) return 0;
-    prep_banner_end();
 
     retro_set_environment(environment);
     retro_set_video_refresh(video_refresh);
@@ -917,7 +868,7 @@ extern "C" int off_easyrpg_application_main(void) {
     if (!retro_load_game(&info)) {
         gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
         gfx_print(SCREEN_BOTTOM, 10, 30, FONT_REGULAR, COLOR_WHITE,
-                  "EasyRPG could not load OFF");
+                  "EasyRPG could not load embedded OFF");
         while (app_loop() && !(hid_keys_down() & KEY_START)) {}
         retro_deinit();
         return 2;
