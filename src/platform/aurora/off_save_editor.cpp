@@ -77,24 +77,40 @@ void draw_line(int y, const char *text, uint32_t color = COLOR_WHITE) {
 
 bool save_safely(const std::string &path, const lcf::rpg::Save &save) {
     const std::string temp = path + ".tmp";
+    const std::string backup_temp = path + ".bak.tmp";
     const std::string backup = path + ".bak";
+
+    // Serialize completely before touching either the current save or backup.
     {
         std::ofstream out(temp.c_str(), std::ios::binary | std::ios::trunc);
         if (!out || !lcf::LSD_Reader::Save(out, save, lcf::EngineVersion::e2k3) || !out.good()) {
             std::remove(temp.c_str());
             return false;
         }
+        out.close();
+        if (!out.good()) {
+            std::remove(temp.c_str());
+            return false;
+        }
     }
-    if (!copy_file(path, backup)) {
+
+    // Stage the backup separately so a failed copy cannot destroy the last
+    // known-good .bak. Rename publishes the complete backup in one step.
+    std::remove(backup_temp.c_str());
+    if (!copy_file(path, backup_temp)) {
         std::remove(temp.c_str());
+        std::remove(backup_temp.c_str());
         return false;
     }
-    if (std::remove(path.c_str()) != 0) {
+    if (std::rename(backup_temp.c_str(), backup.c_str()) != 0) {
         std::remove(temp.c_str());
+        std::remove(backup_temp.c_str());
         return false;
     }
+
+    // POSIX rename replaces the destination atomically. Unlike remove()+rename(),
+    // this never leaves the active save path missing between the two operations.
     if (std::rename(temp.c_str(), path.c_str()) != 0) {
-        copy_file(backup, path);
         std::remove(temp.c_str());
         return false;
     }
