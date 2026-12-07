@@ -76,7 +76,10 @@ def main() -> int:
         icon_path.write_bytes(args.icon.read_bytes())
 
         icon = Image.open(icon_path).convert("RGBA")
-        icon = ImageOps.fit(icon, (48, 48), method=Image.Resampling.NEAREST)
+        if icon.size != (48, 48):
+            raise SystemExit(
+                f"Home Menu icon must be the supplied pre-cropped 48x48 image; got {icon.size}"
+            )
         icon.save(export_icon, format="PNG", optimize=True)
         if export_icon.stat().st_size > 16 * 1024:
             raise SystemExit("The 48x48 aShop icon exceeds 16 KiB")

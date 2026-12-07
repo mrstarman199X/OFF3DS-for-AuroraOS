@@ -131,7 +131,7 @@ jobs:
           python3 tools/build_off_banner_from_app.py \
             --app EasyRPG/build-auroraos/OFF.bin \
             --banner-studio "$GITHUB_WORKSPACE/BannerStudio" \
-            --icon "$GITHUB_WORKSPACE/game.ico" \
+            --icon "$GITHUB_WORKSPACE/assets/Zacharie-HomeMenu-Icon-48x48.png" \
             --output "$RUNNER_TEMP/OFF.bnr"
 
       - name: Embed the AuroraOS BNR v3 banner and preserve the exact game archive
