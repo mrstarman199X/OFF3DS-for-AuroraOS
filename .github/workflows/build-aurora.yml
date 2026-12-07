@@ -117,6 +117,9 @@ jobs:
                       data = z.read(name)
                       assert data[:4] == b"RIFF" and struct.unpack_from("<H", data, 20)[0] == 0x11
                       assert z.getinfo(name).compress_type == zipfile.ZIP_STORED
+                  wav = z.read("OFF.fr/Music/sample.wav")
+                  assert struct.unpack_from("<H", wav, 22)[0] == 2, "stereo music was downmixed"
+                  assert struct.unpack_from("<I", wav, 24)[0] == 16000, "music sample rate was changed"
           PY
           python3 tools/build_off_banner.py \
             --gif "$RUNNER_TEMP/off-smoke/test.gif" \
