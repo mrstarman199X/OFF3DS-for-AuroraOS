@@ -1,6 +1,6 @@
 /* OFF for AuroraOS: boot from the complete game archive embedded in OFF.bin.
- * AuroraOS ROMFS is read-only; the first launch copies its files into the
- * app's private data folder so EasyRPG can write saves there. */
+ * No game folder is required on the SD card. AuroraOS ROMFS is read-only, so
+ * first launch copies the embedded files into private app storage for saves. */
 #include <aurora_app.h>
 #include <stddef.h>
 #include "off_data_pack.h"
