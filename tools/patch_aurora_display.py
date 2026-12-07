@@ -163,19 +163,19 @@ replace_once("src/platform/auroraos/ui.cpp",
 
 # Add an idle-map status panel and give map dialogue the full lower display.
 replace_once("src/graphics.cpp",
-    "#include \\"graphics.h\\"\\n",
-    "#include \\"graphics.h\\"\\n"
-    "#include \\"main_data.h\\"\\n"
-    "#include \\"game_actor.h\\"\\n"
-    "#include \\"game_message.h\\"\\n")
+    "#include \"graphics.h\"\n",
+    "#include \"graphics.h\"\n"
+    "#include \"main_data.h\"\n"
+    "#include \"game_actor.h\"\n"
+    "#include \"game_message.h\"\n")
 
 replace_once("src/scene_map.cpp",
-    "\\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\\n",
-    "#ifdef PLAYER_AURORAOS\\n"
-    "    message_window.reset(new Window_Message(Player::message_box_offset_x, 16, MESSAGE_BOX_WIDTH, 224));\\n"
-    "#else\\n"
-    "\\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\\n"
-    "#endif\\n")
+    "\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\n",
+    "#ifdef PLAYER_AURORAOS\n"
+    "    message_window.reset(new Window_Message(Player::message_box_offset_x, 16, MESSAGE_BOX_WIDTH, 224));\n"
+    "#else\n"
+    "\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\n"
+    "#endif\n")
 
 # Draw the scene's world layer only on the top screen. The lower display is an
 # independent UI surface; windows and text are composited there at native size.
