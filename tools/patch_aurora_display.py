@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Apply the AuroraOS dual-screen display patch to the pinned Player checkout.
+"""Backport the full AuroraOS dual-screen path onto the exact run-476 engine.
 
-This patch is deliberately applied during the OFF build; it does not modify the
-original game archive or any RPG Maker map, event, graphic, or audio asset.
+The original OFF game archive is not edited. The top display receives the
+world/art layer; the bottom display receives a stretched copy of that scene
+with RPG Maker windows composited at their original pixel size.
 """
 from pathlib import Path
 import re
+import shutil
 
 ROOT = Path("EasyRPG")
 
@@ -25,130 +27,144 @@ def replace_regex_once(path: str, pattern: str, replacement: str) -> None:
         raise SystemExit(f"{path}: expected one regex patch anchor, found {count}")
     p.write_text(updated, encoding="utf-8")
 
-# Graphics are separated by z-layer: world/art on the top screen, windows on
-# the touch screen, and transitions/overlays composed over both.
-replace_once("src/graphics.h",
-    "\tvoid Draw(Bitmap& dst);\n",
-    "\tvoid Draw(Bitmap& dst);\n"
-    "\tvoid DrawAuroraBackground(Bitmap& dst);\n"
-    "\tvoid DrawAuroraUi(Bitmap& dst);\n"
-    "\tvoid DrawAuroraOverlay(Bitmap& dst);\n")
-
-replace_once("src/graphics.cpp",
-    "\tstd::shared_ptr<Scene> current_scene;\n",
-    "\tstd::shared_ptr<Scene> current_scene;\n"
-    "\tbool aurora_scene_changed = true;\n")
-
-replace_regex_once("src/graphics.cpp",
-    r"(void Graphics::Draw\(Bitmap& dst\) \{.*?\n\})\n\nvoid Graphics::LocalDraw",
-    r"""\1
-
-void Graphics::DrawAuroraBackground(Bitmap& dst) {
-	auto& transition = Transition::instance();
-	if (transition.IsActive()) {
-		return;
-	}
-	if (transition.IsErasedNotActive()) {
-		dst.Clear();
-		aurora_scene_changed = true;
-		return;
-	}
-
-	if (aurora_scene_changed) {
-		dst.Clear();
-		aurora_scene_changed = false;
-	}
-	if (current_scene) {
-		current_scene->DrawBackground(dst);
-	}
-	const auto min_z = std::numeric_limits<Drawable::Z_t>::min();
-	LocalDraw(dst, min_z + 1, Priority_Window - 1);
-}
-
-void Graphics::DrawAuroraUi(Bitmap& dst) {
-	auto& transition = Transition::instance();
-	if (transition.IsActive() || transition.IsErasedNotActive()) {
-		return;
-	}
-	LocalDraw(dst, Priority_Window, Priority_Transition - 1);
-}
-
-void Graphics::DrawAuroraOverlay(Bitmap& dst) {
-	auto& transition = Transition::instance();
-	const auto max_z = std::numeric_limits<Drawable::Z_t>::max();
-	if (transition.IsActive()) {
-		LocalDraw(dst, transition.GetZ(), max_z);
-	} else if (transition.IsErasedNotActive()) {
-		LocalDraw(dst, transition.GetZ() + 1, max_z);
-	} else {
-		LocalDraw(dst, Priority_Transition, max_z);
-	}
-}
-
-void Graphics::LocalDraw""")
-
-replace_once("src/graphics.cpp",
-    "\tcurrent_scene = Scene::instance;\n",
-    "\tcurrent_scene = Scene::instance;\n"
-    "\taurora_scene_changed = true;\n")
-
-# BaseUi keeps the normal one-surface renderer on other platforms. Aurora
-# overrides this hook to render the same scene into world/UI/overlay layers.
+# BaseUi exposes an optional native secondary surface. Other platforms remain
+# unchanged and return an empty BitmapRef.
 replace_once("src/baseui.h",
-    "\tvirtual void UpdateDisplay() = 0;\n",
-    "\tvirtual void UpdateDisplay() = 0;\n"
-    "\tvirtual void DrawScene();\n")
+    "\tBitmapRef& GetDisplaySurface();\n",
+    "\tBitmapRef& GetDisplaySurface();\n"
+    "\tvirtual BitmapRef GetBottomSurface() const { return BitmapRef(); }\n")
 
-replace_once("src/baseui.cpp",
-    '#include "baseui.h"\n',
-    '#include "baseui.h"\n#include "graphics.h"\n')
+# Aurora renders the world at 416x240, with a 320x240 bottom surface.
+replace_once("src/platform/auroraos/ui.h",
+    "#include <array>\n#include <memory>\n",
+    "#include <array>\n#include <cstdint>\n#include <memory>\n")
 
-replace_once("src/baseui.cpp",
-    "BaseUi::BaseUi(const Game_Config& cfg)\n",
-    "void BaseUi::DrawScene() {\n"
-    "\tif (main_surface) {\n"
-    "\t\tGraphics::Draw(*main_surface);\n"
-    "\t}\n"
-    "}\n\n"
-    "BaseUi::BaseUi(const Game_Config& cfg)\n")
-
-replace_once("src/player.cpp",
-    "Graphics::Draw(*DisplayUi->GetDisplaySurface());",
-    "DisplayUi->DrawScene();")
-
-# The Aurora display uses the official 416x240 widescreen game viewport. This
-# exposes only existing map tiles; no map files or events are enlarged/edited.
 replace_once("src/platform/auroraos/ui.h",
     "    void UpdateDisplay() override;\n",
     "    void UpdateDisplay() override;\n"
-    "    void DrawScene() override;\n")
+    "    BitmapRef GetBottomSurface() const override { return bottom_surface_; }\n")
 
 replace_once("src/platform/auroraos/ui.h",
-    "    void DrawScene() override;\n",
-    "    void DrawScene() override;\n"
-    "    bool vChangeDisplaySurfaceResolution(int new_width, int new_height) override;\n")
-
-replace_once("src/platform/auroraos/ui.h",
+    "private:\n"
     "    bool stretch_ = false;\n"
     "    bool touch_enabled_ = true;\n",
+    "private:\n"
+    "    BitmapRef bottom_surface_;\n"
+    "    std::array<uint32_t, 400> top_x_map_{};\n"
+    "    std::array<uint32_t, 240> top_y_map_{};\n"
+    "    int map_src_w_ = 0;\n"
+    "    int map_src_h_ = 0;\n"
+    "    bool run11_supported_ = false;\n"
     "    bool touch_enabled_ = true;\n"
-    "    BitmapRef background_surface;\n"
-    "    BitmapRef ui_surface;\n"
-    "    BitmapRef overlay_surface;\n")
+    "    bool vChangeDisplaySurfaceResolution(int new_width, int new_height) override;\n")
 
+# Install the ARM11 worker sources into the pinned engine checkout.
+worker_dir = ROOT / "src/platform/auroraos/arm11"
+worker_dir.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(Path("patches/aurora/arm11/blit11.c"), worker_dir / "blit11.c")
+shutil.copyfile(Path("patches/aurora/arm11/blit11.ld"), worker_dir / "blit11.ld")
+shutil.copyfile(Path("patches/aurora/blit11.h"), ROOT / "src/platform/auroraos/blit11.h")
+(ROOT / "tools").mkdir(parents=True, exist_ok=True)
+shutil.copyfile(Path("tools/build_blit11.py"), ROOT / "tools/build_blit11.py")
+
+# Aurora SDK worker support. The generated audio header and worker blob are
+# supplied by the build workflow before CMake compilation.
 replace_once("src/platform/auroraos/ui.cpp",
     "/* AuroraOS native UI backend for EasyRPG Player. */\n"
     "/* The SDK owns both screen buffers; this backend copies the composed Player\n"
     " * frame into the top-screen BGR framebuffer and leaves the bottom screen for\n"
     " * touch input / future message-window presentation.\n"
     " */\n",
-    "/* AuroraOS dual-screen UI backend: world/art on top, native-size windows on\n"
-    " * the touch screen. Original game assets and event data remain unchanged.\n"
-    " */\n")
+    "/* AuroraOS dual-screen backend: game world on top, native-size UI below. */\n")
+
+replace_once("src/platform/auroraos/ui.cpp",
+    "#include <aurora_app.h>\n",
+    "#include <aurora_app.h>\n"
+    "#include \"aurora_core_audio.h\"\n")
+
+replace_once("src/platform/auroraos/ui.cpp",
+    "#include <cstdint>\n",
+    "#include <cstdint>\n"
+    "#include <cstring>\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     '#include "bitmap.h"\n',
-    '#include <array>\n#include "bitmap.h"\n#include "graphics.h"\n#include "transition.h"\n')
+    '#include "bitmap.h"\n'
+    '#include "blit11.h"\n'
+    '#include "blit11_blob.h"\n')
+
+replace_once("src/platform/auroraos/ui.cpp",
+    "AuroraUi::AuroraUi(int width, int height, const Game_Config& cfg)\n",
+    """extern "C" void os_cache_sync(void);
+
+namespace {
+
+static inline void run11_invalidate_line(const volatile void* address) {
+    __asm__ volatile("mcr p15, 0, %0, c7, c6, 1" :: "r"(address) : "memory");
+}
+
+bool run11_core_idle(volatile AudioCtrl* ctrl) {
+    run11_invalidate_line(&ctrl->ack_seq);
+    return ctrl->ack_seq == ctrl->cmd_seq;
+}
+
+bool run11_wait_idle(volatile AudioCtrl* ctrl, uint32_t timeout_ms) {
+    const uint32_t start = sys_millis();
+    while (!run11_core_idle(ctrl)) {
+        if (sys_millis() - start > timeout_ms) return false;
+    }
+    return true;
+}
+
+bool run11_blit(const AuroraBlitParams& params) {
+    volatile AudioCtrl* ctrl =
+        reinterpret_cast<volatile AudioCtrl*>(AUDIO_CTRL_ADDR);
+    if (!run11_wait_idle(ctrl, 2000)) return false;
+
+    AuroraBlitParams* shared =
+        reinterpret_cast<AuroraBlitParams*>(BLIT11_PARAMS);
+    *shared = params;
+    os_cache_sync();
+
+    ctrl->cmd = AUDIO_CMD_RUN11;
+    ctrl->arg0 = BLIT11_CODE;
+    ctrl->arg1 = BLIT11_PARAMS;
+    os_cache_sync();
+    ctrl->cmd_seq = ctrl->cmd_seq + 1;
+    os_cache_sync();
+    return run11_wait_idle(ctrl, 500);
+}
+
+} // namespace
+
+AuroraUi::AuroraUi(int width, int height, const Game_Config& cfg)
+""")
+
+replace_once("src/platform/auroraos/ui.cpp",
+    "    SetIsFullscreen(true);\n"
+    "    stretch_ = vcfg.stretch.Get();\n"
+    "    touch_enabled_ = vcfg.touch_ui.Get();\n",
+    "    SetIsFullscreen(true);\n"
+    "    SetGameResolution(ConfigEnum::GameResolution::Widescreen);\n"
+    "    touch_enabled_ = vcfg.touch_ui.Get();\n")
+
+replace_once("src/platform/auroraos/ui.cpp",
+    "    main_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n",
+    "    main_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
+    "    bottom_surface_ = Bitmap::Create(SCREEN_BOTTOM_WIDTH, SCREEN_HEIGHT, Color(0, 0, 0, 255));\n"
+    "\n"
+    "    // Use AuroraOS's ARM11 worker for the final framebuffer conversion when\n"
+    "    // the installed core supports bounded RUN11 jobs. ARM9 fallback remains.\n"
+    "    if (app_from_home()) {\n"
+    "        volatile AudioCtrl* ctrl = reinterpret_cast<volatile AudioCtrl*>(AUDIO_CTRL_ADDR);\n"
+    "        os_cache_sync();\n"
+    "        if (ctrl->magic == AUDIO_MAGIC && ctrl->version >= AUDIO_RUN11_VERSION &&\n"
+    "            BLIT11_SIZE <= BLIT11_CODE_MAX) {\n"
+    "            std::memcpy(reinterpret_cast<void*>(BLIT11_CODE), blit11_blob, BLIT11_SIZE);\n"
+    "            os_cache_sync();\n"
+    "            run11_supported_ = true;\n"
+    "        }\n"
+    "    }\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     "AuroraUi::~AuroraUi() = default;\n",
@@ -157,25 +173,11 @@ replace_once("src/platform/auroraos/ui.cpp",
     "    current_display_mode.width = new_width;\n"
     "    current_display_mode.height = new_height;\n"
     "    main_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 255));\n"
-    "    background_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 255));\n"
-    "    ui_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 0));\n"
-    "    overlay_surface = Bitmap::Create(new_width, new_height, Color(0, 0, 0, 0));\n"
+    "    map_src_w_ = 0;\n"
+    "    map_src_h_ = 0;\n"
     "    return true;\n"
     "}\n\n"
     "AuroraUi::~AuroraUi() = default;\n")
-
-replace_once("src/platform/auroraos/ui.cpp",
-    "    stretch_ = vcfg.stretch.Get();\n"
-    "    touch_enabled_ = vcfg.touch_ui.Get();\n",
-    "    SetGameResolution(ConfigEnum::GameResolution::Widescreen);\n"
-    "    touch_enabled_ = vcfg.touch_ui.Get();\n")
-
-replace_once("src/platform/auroraos/ui.cpp",
-    "    main_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n",
-    "    main_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
-    "    background_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
-    "    ui_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));\n"
-    "    overlay_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     "        mouse_pos.x = hid_touch_x() * current_display_mode.width /\n"
@@ -183,125 +185,86 @@ replace_once("src/platform/auroraos/ui.cpp",
     "        const int lower_start = current_display_mode.height / 2;\n"
     "        mouse_pos.y = lower_start + hid_touch_y() *\n"
     "            (current_display_mode.height - lower_start) / SCREEN_HEIGHT;\n",
-    "        const int source_width = current_display_mode.width;\n"
-    "        const int source_x = std::max(0, (source_width - SCREEN_BOTTOM_WIDTH) / 2);\n"
-    "        const int destination_x = std::max(0, (SCREEN_BOTTOM_WIDTH - source_width) / 2);\n"
-    "        const int touch_x = std::max(0, std::min(SCREEN_BOTTOM_WIDTH - 1,\n"
-    "            hid_touch_x() - destination_x));\n"
-    "        mouse_pos.x = std::min(source_width - 1, source_x + touch_x);\n"
+    "        const int crop_x = std::max(0, (current_display_mode.width - SCREEN_BOTTOM_WIDTH) / 2);\n"
+    "        mouse_pos.x = std::min(current_display_mode.width - 1, crop_x + hid_touch_x());\n"
     "        mouse_pos.y = hid_touch_y() * current_display_mode.height / SCREEN_HEIGHT;\n")
 
 replace_regex_once("src/platform/auroraos/ui.cpp",
     r"void AuroraUi::UpdateDisplay\(\) \{.*?\n\}\n\nvoid AuroraUi::ToggleStretch\(\)",
-    r"""void AuroraUi::DrawScene() {
-    if (!main_surface) return;
+    r"""void AuroraUi::UpdateDisplay() {
+    if (!main_surface || !bottom_surface_) return;
 
-    const int width = main_surface->GetWidth();
-    const int height = main_surface->GetHeight();
-    if (!background_surface || background_surface->GetWidth() != width ||
-        background_surface->GetHeight() != height) {
-        background_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));
-        ui_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));
-        overlay_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));
+    const int src_w = main_surface->GetWidth();
+    const int src_h = main_surface->GetHeight();
+    const int src_pitch = main_surface->pitch();
+    const int bottom_pitch = bottom_surface_->pitch();
+    const auto* src = static_cast<const uint8_t*>(main_surface->pixels());
+    const auto* bottom_src = static_cast<const uint8_t*>(bottom_surface_->pixels());
+    uint8_t* dst = gfx_framebuffer(SCREEN_TOP);
+    uint8_t* lower = gfx_framebuffer(SCREEN_BOTTOM);
+    if (!src || !bottom_src || !dst || !lower ||
+        src_w <= 0 || src_h <= 0 || src_pitch <= 0 || bottom_pitch <= 0) return;
+
+    constexpr int draw_w = SCREEN_TOP_WIDTH;
+    constexpr int draw_h = SCREEN_HEIGHT;
+    if (map_src_w_ != src_w || map_src_h_ != src_h) {
+        for (int x = 0; x < draw_w; ++x)
+            top_x_map_[x] = static_cast<uint32_t>(std::min(src_w - 1, (x * src_w) / draw_w));
+        for (int y = 0; y < draw_h; ++y)
+            top_y_map_[y] = static_cast<uint32_t>(std::min(src_h - 1, (y * src_h) / draw_h));
+        map_src_w_ = src_w;
+        map_src_h_ = src_h;
     }
 
-    auto& transition = Transition::instance();
-    if (!transition.IsActive()) {
-        if (transition.IsErasedNotActive()) {
-            background_surface->Clear();
-            ui_surface->Fill(Color(0, 0, 0, 0));
-        } else {
-            Graphics::DrawAuroraBackground(*background_surface);
-            ui_surface->Fill(Color(0, 0, 0, 0));
-            Graphics::DrawAuroraUi(*ui_surface);
+    if (run11_supported_) {
+        const AuroraBlitParams params = {
+            static_cast<uint32_t>(reinterpret_cast<uintptr_t>(src)),
+            static_cast<uint32_t>(reinterpret_cast<uintptr_t>(bottom_src)),
+            static_cast<uint32_t>(reinterpret_cast<uintptr_t>(dst)),
+            static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lower)),
+            static_cast<uint32_t>(reinterpret_cast<uintptr_t>(top_x_map_.data())),
+            static_cast<uint32_t>(reinterpret_cast<uintptr_t>(top_y_map_.data())),
+            static_cast<uint32_t>(src_pitch),
+            static_cast<uint32_t>(bottom_pitch),
+            static_cast<uint32_t>(draw_w),
+            static_cast<uint32_t>(draw_h),
+            0u,
+            0u
+        };
+        if (run11_blit(params)) {
+            gfx_mark(SCREEN_TOP);
+            gfx_mark(SCREEN_BOTTOM);
+            return;
+        }
+        run11_supported_ = false;
+    }
+
+    // Full-screen top view: 416x240 world is mapped to 400x240 without bars.
+    for (int x = 0; x < draw_w; ++x) {
+        const uint8_t* column = src + top_x_map_[x] * 4u;
+        uint8_t* q = dst + (x * SCREEN_HEIGHT + SCREEN_HEIGHT - 1) * 3;
+        for (int y = 0; y < draw_h; ++y) {
+            const uint8_t* p = column + top_y_map_[y] * src_pitch;
+            q[0] = p[0];
+            q[1] = p[1];
+            q[2] = p[2];
+            q -= 3;
         }
     }
 
-    overlay_surface->Fill(Color(0, 0, 0, 0));
-    Graphics::DrawAuroraOverlay(*overlay_surface);
-
-    main_surface->Blit(0, 0, *background_surface, background_surface->GetRect(), 255);
-    main_surface->Blit(0, 0, *ui_surface, ui_surface->GetRect(), 255);
-    main_surface->Blit(0, 0, *overlay_surface, overlay_surface->GetRect(), 255);
-}
-
-void AuroraUi::UpdateDisplay() {
-    if (!background_surface || !ui_surface || !overlay_surface) return;
-
-    const int src_w = background_surface->GetWidth();
-    const int src_h = background_surface->GetHeight();
-    const int bg_pitch = background_surface->pitch();
-    const int ui_pitch = ui_surface->pitch();
-    const int overlay_pitch = overlay_surface->pitch();
-    const auto* bg = static_cast<const uint8_t*>(background_surface->pixels());
-    const auto* ui = static_cast<const uint8_t*>(ui_surface->pixels());
-    const auto* overlay = static_cast<const uint8_t*>(overlay_surface->pixels());
-    uint8_t* top = gfx_framebuffer(SCREEN_TOP);
-    uint8_t* bottom = gfx_framebuffer(SCREEN_BOTTOM);
-    if (!bg || !ui || !overlay || !top || !bottom ||
-        src_w <= 0 || src_h <= 0 || bg_pitch <= 0 || ui_pitch <= 0 || overlay_pitch <= 0) return;
-
-    auto blend = [](uint8_t* dst, const uint8_t* src) {
-        const unsigned a = src[3];
-        if (a == 255) {
-            dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];
-        } else if (a != 0) {
-            const unsigned inv = 255 - a;
-            dst[0] = static_cast<uint8_t>((src[0] * a + dst[0] * inv + 127) / 255);
-            dst[1] = static_cast<uint8_t>((src[1] * a + dst[1] * inv + 127) / 255);
-            dst[2] = static_cast<uint8_t>((src[2] * a + dst[2] * inv + 127) / 255);
-        }
-    };
-
-    const int ui_copy_width = std::min(src_w, SCREEN_BOTTOM_WIDTH);
-    const int ui_source_x = std::max(0, (src_w - SCREEN_BOTTOM_WIDTH) / 2);
-    const int ui_destination_x = std::max(0, (SCREEN_BOTTOM_WIDTH - src_w) / 2);
-
-    std::array<int, SCREEN_TOP_WIDTH> top_x{};
-    std::array<int, SCREEN_BOTTOM_WIDTH> bottom_x{};
-    std::array<int, SCREEN_HEIGHT> source_y{};
-    for (int x = 0; x < SCREEN_TOP_WIDTH; ++x) top_x[x] = (x * src_w) / SCREEN_TOP_WIDTH;
-    for (int x = 0; x < SCREEN_BOTTOM_WIDTH; ++x) bottom_x[x] = (x * src_w) / SCREEN_BOTTOM_WIDTH;
-    for (int y = 0; y < SCREEN_HEIGHT; ++y) source_y[y] = (y * src_h) / SCREEN_HEIGHT;
-
-    gfx_clear(SCREEN_TOP, COLOR_BLACK);
-    gfx_clear(SCREEN_BOTTOM, COLOR_BLACK);
-
-    // Top screen: the complete world/title/battle artwork, filling 400x240.
-    // Windows and text are deliberately excluded from this layer.
-    for (int x = 0; x < SCREEN_TOP_WIDTH; ++x) {
-        const int sx = top_x[x];
+    // Bottom is already composed at 320x240; copy windows and background 1:1.
+    for (int x = 0; x < SCREEN_BOTTOM_WIDTH; ++x) {
+        const uint8_t* column = bottom_src + x * 4u;
+        uint8_t* q = lower + (x * SCREEN_HEIGHT + SCREEN_HEIGHT - 1) * 3;
         for (int y = 0; y < SCREEN_HEIGHT; ++y) {
-            const int sy = source_y[y];
-            const uint8_t* p = bg + sy * bg_pitch + sx * 4;
-            const uint8_t* o = overlay + sy * overlay_pitch + sx * 4;
-            uint8_t* q = top + ((x * SCREEN_HEIGHT) + (SCREEN_HEIGHT - 1 - y)) * 3;
-            q[0] = p[0]; q[1] = p[1]; q[2] = p[2];
-            blend(q, o);
+            const uint8_t* p = column + y * bottom_pitch;
+            q[0] = p[0];
+            q[1] = p[1];
+            q[2] = p[2];
+            q -= 3;
         }
     }
     gfx_mark(SCREEN_TOP);
-
-    // Bottom screen: stretched scene background, then native-size windows.
-    // Dialogue text/faces and menu text are never scaled with the background.
-    for (int x = 0; x < SCREEN_BOTTOM_WIDTH; ++x) {
-        const int sx = bottom_x[x];
-        const bool has_ui = x >= ui_destination_x &&
-            x < ui_destination_x + ui_copy_width;
-        const int ux = ui_source_x + x - ui_destination_x;
-        for (int y = 0; y < SCREEN_HEIGHT; ++y) {
-            const int sy = source_y[y];
-            const uint8_t* p = bg + sy * bg_pitch + sx * 4;
-            const uint8_t* o = overlay + sy * overlay_pitch + sx * 4;
-            uint8_t* q = bottom + ((x * SCREEN_HEIGHT) + (SCREEN_HEIGHT - 1 - y)) * 3;
-            q[0] = p[0]; q[1] = p[1]; q[2] = p[2];
-            if (has_ui) {
-                const uint8_t* u = ui + y * ui_pitch + ux * 4;
-                blend(q, u);
-            }
-            blend(q, o);
-        }
-    }
     gfx_mark(SCREEN_BOTTOM);
 }
 
@@ -313,31 +276,89 @@ replace_once("src/platform/auroraos/ui.cpp",
     "    vcfg.stretch.Set(stretch_);\n"
     "}\n",
     "void AuroraUi::ToggleStretch() {\n"
-    "    // AuroraOS uses a fixed full-screen dual-display layout.\n"
+    "    // AuroraOS uses the full-screen dual-display layout.\n"
     "}\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     "    cfg.stretch.SetOptionVisible(true);\n",
     "    cfg.stretch.SetOptionVisible(false);\n")
 
-# Title art fills the upper display; command windows are routed to the lower
-# display by the z-layer split above.
-replace_once("src/scene_title.cpp",
-    "\ttitle->SetBitmap(bitmapRef);\n\n"
-    "\t// If the title sprite doesn't fill the screen, center it to support custom resolutions\n",
-    "\ttitle->SetBitmap(bitmapRef);\n"
-    "#if defined(OFF_AURORAOS_BUILD)\n"
-    "\tBitmapRef full_title = Bitmap::Create(Player::screen_width, Player::screen_height, Color(0, 0, 0, 255));\n"
-    "\tfull_title->StretchBlit(full_title->GetRect(), *bitmapRef, bitmapRef->GetRect(), 255);\n"
-    "\ttitle->SetBitmap(full_title);\n"
-    "\ttitle->SetX(0);\n"
-    "\ttitle->SetY(0);\n"
-    "\treturn;\n"
-    "#endif\n\n"
-    "\t// If the title sprite doesn't fill the screen, center it to support custom resolutions\n")
+# Graphics routes all RPG Maker windows to the touchscreen. The bottom
+# background is a stretched world-only frame; the UI layer is cropped at 1:1.
+replace_once("src/graphics.cpp",
+    '#include "graphics.h"\n',
+    '#include "graphics.h"\n#include "bitmap.h"\n#include <algorithm>\n')
 
-# A compact party panel uses the game's real HP and SP/CP terms and values.
-# It appears on the touch screen during map exploration and hides for dialogue.
+replace_once("src/graphics.cpp",
+    "\tstd::shared_ptr<Scene> current_scene;\n",
+    "\tstd::shared_ptr<Scene> current_scene;\n"
+    "#ifdef OFF_AURORAOS_BUILD\n"
+    "\tBitmapRef aurora_ui_surface;\n"
+    "#endif\n")
+
+replace_once("src/graphics.cpp",
+    "\tfps_overlay.reset();\n",
+    "#ifdef OFF_AURORAOS_BUILD\n"
+    "\taurora_ui_surface.reset();\n"
+    "#endif\n"
+    "\tfps_overlay.reset();\n")
+
+replace_regex_once("src/graphics.cpp",
+    r"void Graphics::Draw\(Bitmap& dst\) \{.*?\n\}",
+    r"""void Graphics::Draw(Bitmap& dst) {
+    auto& transition = Transition::instance();
+
+    auto min_z = std::numeric_limits<Drawable::Z_t>::min();
+    auto max_z = std::numeric_limits<Drawable::Z_t>::max();
+    if (transition.IsActive()) {
+        min_z = transition.GetZ();
+    } else if (transition.IsErasedNotActive()) {
+        min_z = transition.GetZ() + 1;
+        dst.Clear();
+    }
+
+#ifdef OFF_AURORAOS_BUILD
+    if (auto bottom = DisplayUi->GetBottomSurface()) {
+        // During transitions, mirror the composed transition frame to both
+        // screens and avoid presenting stale windows.
+        if (transition.IsActive() || transition.IsErasedNotActive()) {
+            LocalDraw(dst, min_z, max_z);
+            bottom->StretchBlit(bottom->GetRect(), dst, dst.GetRect(), 255);
+            return;
+        }
+
+        // Top screen: world, characters, pictures and title artwork only.
+        LocalDraw(dst, min_z, Priority_Window - 1);
+
+        // Bottom screen: same scene as a full-screen background, with the
+        // original RPG Maker windows composited afterward at native size.
+        bottom->Fill(Color(0, 0, 0, 255));
+        bottom->StretchBlit(bottom->GetRect(), dst, dst.GetRect(), 255);
+
+        if (!aurora_ui_surface ||
+            aurora_ui_surface->GetWidth() != dst.GetWidth() ||
+            aurora_ui_surface->GetHeight() != dst.GetHeight()) {
+            aurora_ui_surface = Bitmap::Create(
+                dst.GetWidth(), dst.GetHeight(), Color(0, 0, 0, 0));
+        }
+        aurora_ui_surface->Fill(Color(0, 0, 0, 0));
+        LocalDraw(*aurora_ui_surface, Priority_Window, max_z);
+
+        const int crop_x = std::max(0, (dst.GetWidth() - bottom->GetWidth()) / 2);
+        bottom->Blit(0, 0, *aurora_ui_surface,
+            Rect(crop_x, 0, bottom->GetWidth(), bottom->GetHeight()), 255);
+
+        // Keep the top-screen world free of message/menu windows.
+        LocalDraw(dst, Priority_Transition, max_z);
+        return;
+    }
+#endif
+
+    LocalDraw(dst, min_z, max_z);
+}""")
+
+# A simple map HUD uses the game's real HP and SP term (OFF labels it CP).
+# It is hidden while a message window is active, which takes the lower screen.
 replace_once("src/scene_map.cpp",
     '#include "scene_map.h"\n',
     '#include <algorithm>\n#include <cstddef>\n#include "scene_map.h"\n#include "window_base.h"\n#include "bitmap.h"\n')
@@ -359,7 +380,8 @@ public:
 
     void Update() override {
         Window_Base::Update();
-        if (Game_Message::IsMessageActive() || !Main_Data::game_party || !contents) {
+        Window_Message* message = Game_Message::GetWindow();
+        if ((message && message->IsVisible()) || !Main_Data::game_party || !contents) {
             SetVisible(false);
             return;
         }
@@ -410,4 +432,20 @@ replace_once("src/scene_map.cpp",
     "#endif\n"
     "}\n")
 
-print("Applied AuroraOS dual-screen layout, widescreen viewport, touch mapping, and party HP/CP panel.")
+# Stretch only the title background art. Menu commands remain native-size UI
+# and are routed to the bottom screen by Graphics::Draw.
+replace_once("src/scene_title.cpp",
+    "\ttitle->SetBitmap(bitmapRef);\n\n"
+    "\t// If the title sprite doesn't fill the screen, center it to support custom resolutions\n",
+    "\ttitle->SetBitmap(bitmapRef);\n"
+    "#if defined(OFF_AURORAOS_BUILD)\n"
+    "\tBitmapRef full_title = Bitmap::Create(Player::screen_width, Player::screen_height, Color(0, 0, 0, 255));\n"
+    "\tfull_title->StretchBlit(full_title->GetRect(), *bitmapRef, bitmapRef->GetRect(), 255);\n"
+    "\ttitle->SetBitmap(full_title);\n"
+    "\ttitle->SetX(0);\n"
+    "\ttitle->SetY(0);\n"
+    "\treturn;\n"
+    "#endif\n\n"
+    "\t// If the title sprite doesn't fill the screen, center it to support custom resolutions\n")
+
+print("Applied AuroraOS full-screen dual display, native-size UI, HP/CP HUD, and ARM11 blitter.")
