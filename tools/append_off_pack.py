@@ -224,6 +224,12 @@ def main() -> int:
             bad = z.testzip()
             if bad:
                 raise SystemExit(f"generated archive failed CRC validation: {bad}")
+            for info in z.infolist():
+                name = info.filename.lower()
+                if name.endswith(".png") and info.compress_type != zipfile.ZIP_STORED:
+                    raise SystemExit(f"PNG should be stored without a second DEFLATE pass: {info.filename}")
+                if ("/music/" in name or "/sound/" in name) and info.compress_type != zipfile.ZIP_STORED:
+                    raise SystemExit(f"audio should be stored in the embedded archive: {info.filename}")
         offset, size = append_archive(args.app, archive)
     with args.app.open("rb") as f:
         f.seek(-FOOTER_SIZE, os.SEEK_END)
