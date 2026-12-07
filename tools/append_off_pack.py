@@ -7,12 +7,14 @@ OFFPK01 footer and streams this archive directly from the same .bin.
 from __future__ import annotations
 
 import argparse
+import io
 import os
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 import tempfile
+import wave
 import zipfile
 
 FOOTER_MAGIC = b"OFFPK01\0"
@@ -49,21 +51,29 @@ def is_audio_wav(name: str) -> bool:
 
 
 def transcode_wav_to_adpcm(source, destination) -> bool:
-    """Store music as compact mono IMA-ADPCM WAV; dr_wav decodes it at runtime."""
+    """Compress WAV audio with IMA-ADPCM without downmixing or resampling it."""
+    audio = source.read()
+    try:
+        with wave.open(io.BytesIO(audio), "rb") as wav:
+            channels = wav.getnchannels()
+            sample_rate = wav.getframerate()
+    except (wave.Error, EOFError) as exc:
+        raise SystemExit(f"Could not inspect source WAV audio: {exc}")
+    if channels not in (1, 2):
+        raise SystemExit(f"Unsupported OFF WAV channel count: {channels}")
     with tempfile.NamedTemporaryFile(prefix="off-adpcm-", suffix=".wav") as tmp:
         result = subprocess.run(
             ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
-             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav",
-             tmp.name],
-            input=source.read(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+             "-vn", "-ac", str(channels), "-ar", str(sample_rate),
+             "-c:a", "adpcm_ima_wav", tmp.name],
+            input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
         if result.returncode != 0 or os.path.getsize(tmp.name) <= 44:
-            raise SystemExit("Could not convert OFF WAV audio to mono IMA-ADPCM: " +
+            raise SystemExit("Could not convert OFF WAV audio to IMA-ADPCM: " +
                              result.stderr.decode("utf-8", "replace"))
         with open(tmp.name, "rb") as encoded:
             shutil.copyfileobj(encoded, destination, length=1024 * 1024)
     return True
-
 
 def is_audio_mp3(name: str) -> bool:
     return name.startswith("OFF.fr/Music/") and name.lower().endswith(".mp3")
@@ -81,8 +91,7 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
             audio = source.read()
         result = subprocess.run(
             ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
-             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav",
-             str(wav_path)],
+             "-vn", "-c:a", "adpcm_ima_wav", str(wav_path)],
             input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
         if result.returncode != 0 or not wav_path.is_file():
