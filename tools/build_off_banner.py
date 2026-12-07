@@ -16,28 +16,12 @@ import tempfile
 from PIL import Image, ImageOps
 
 
-def fallback_icon(source: Path, output: Path) -> Path:
-    """Render the repository's existing 32x32 OFF bitmap as a temporary icon."""
-    rows = [line.rstrip("\r\n") for line in source.read_text(encoding="utf-8").splitlines()
-            if not line.lstrip().startswith(";")]
-    im = Image.new("RGBA", (32, 32), (0, 0, 0, 255))
-    px = im.load()
-    on = set("#*XO@8")
-    for y in range(32):
-        row = rows[y] if y < len(rows) else ""
-        for x in range(min(32, len(row))):
-            if row[x] in on:
-                px[x, y] = (240, 240, 240, 255)
-    im.resize((48, 48), Image.Resampling.NEAREST).save(output)
-    return output
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--gif", required=True, type=Path)
     ap.add_argument("--jingle", required=True, type=Path)
-    ap.add_argument("--icon", type=Path, help="the supplied 48x48 Zacharie mask PNG")
-    ap.add_argument("--fallback-icon", required=True, type=Path)
+    ap.add_argument("--icon", required=True, type=Path, help="the supplied Zacharie mask PNG")
+    ap.add_argument("--export-icon", required=True, type=Path, help="48x48 PNG for aShop publishing")
     ap.add_argument("--banner-studio", required=True, type=Path)
     ap.add_argument("--output", required=True, type=Path)
     a = ap.parse_args()
@@ -79,12 +63,16 @@ def main() -> int:
         radius = 1.0 / (2.0 * math.sin(math.pi / steps))
         camera_distance = 2.0
 
-        icon_path = a.icon
-        if icon_path is None or not icon_path.is_file():
-            icon_path = fallback_icon(a.fallback_icon, work / "OFF-fallback-icon.png")
-            print("WARNING: Zacharie's mask image was not supplied; using the repository's existing OFF icon temporarily.")
-        else:
-            print(f"Using supplied Home Menu icon: {icon_path}")
+        if not a.icon.is_file():
+            raise SystemExit("Zacharie's mask PNG is required; refusing to substitute unrelated artwork.")
+        icon_image = Image.open(a.icon).convert("RGBA")
+        icon_image = ImageOps.fit(icon_image, (48, 48), method=Image.Resampling.LANCZOS)
+        a.export_icon.parent.mkdir(parents=True, exist_ok=True)
+        icon_image.save(a.export_icon, format="PNG", optimize=True)
+        if a.export_icon.stat().st_size > 16 * 1024:
+            raise SystemExit("The 48x48 aShop icon exceeds 16 KiB after PNG optimization.")
+        icon_path = a.export_icon.resolve()
+        print(f"Using Zacharie's supplied mask for Home Menu and aShop: 48x48, {a.export_icon.stat().st_size:,} bytes")
 
         p = project.default_project()
         p["title"] = "OFF"
