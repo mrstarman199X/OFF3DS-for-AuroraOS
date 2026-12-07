@@ -144,7 +144,7 @@ jobs:
           data = app.read_bytes()
           assert data[:4] == b"AURC"
           footer = data[-16:]
-          assert footer[:8] == b"OFFPK01\\0"
+          assert footer[:8] == b"OFFPK01\0"
           offset, size = struct.unpack("<II", footer[8:])
           assert offset + size == len(data) - 16
           core.write_bytes(data[:offset])
@@ -160,18 +160,18 @@ jobs:
           assert core[:4] == b"AURC"
           payload_end = 36 + struct.unpack_from("<I", core, 8)[0]
           assert core[payload_end:payload_end + 4] == b"AIC1", "Aurora colour icon missing"
-          assert core[payload_end + 2056:payload_end + 2060] == b"BNR\\x03", "Aurora BNR v3 banner missing"
+          assert core[payload_end + 2056:payload_end + 2060] == b"BNR\x03", "Aurora BNR v3 banner missing"
           with zipfile.ZipFile(io.BytesIO(game)) as z:
               assert z.testzip() is None, "original OFF archive failed CRC validation"
               names = z.namelist()
               assert "OFF.fr/RPG_RT.ldb" in names and "OFF.fr/RPG_RT.lmt" in names
-          footer = b"OFFPK01\\0" + struct.pack("<II", len(core), len(game))
+          footer = b"OFFPK01\0" + struct.pack("<II", len(core), len(game))
           final = core + game + footer
           app.write_bytes(final)
           check = app.read_bytes()
           assert check[-16:] == footer
           assert check[36 + struct.unpack_from("<I", check, 8)[0] + 2056:
-                       36 + struct.unpack_from("<I", check, 8)[0] + 2060] == b"BNR\\x03"
+                       36 + struct.unpack_from("<I", check, 8)[0] + 2060] == b"BNR\x03"
           with zipfile.ZipFile(io.BytesIO(check[len(core):len(core) + len(game)])) as z:
               assert z.testzip() is None
           print(f"Verified self-contained OFF.bin: {len(final):,} bytes")
