@@ -49,7 +49,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends python3-pip git ca-certificates ffmpeg
           python3 -m pip install --break-system-packages --upgrade "meson>=1.3.0" pillow
-          python3 -m py_compile tools/patch_aurora_display.py tools/build_off_banner_from_app.py tools/build_blit11.py
+          python3 -m py_compile tools/patch_aurora_display.py tools/build_off_banner_from_app.py
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-g++" --version
           meson --version
@@ -60,16 +60,6 @@ jobs:
           AURORA_PORTLIBS: ${{ github.workspace }}/EasyRPG/builds/auroraos/portlibs
           JOBS: 2
         run: bash ./builds/auroraos/build_portlibs.sh
-
-      - name: Build ARM11 framebuffer worker
-        working-directory: EasyRPG
-        run: |
-          set -euo pipefail
-          mkdir -p build-auroraos/generated
-          cp AuroraOS/include/audio.h build-auroraos/generated/aurora_core_audio.h
-          python3 tools/build_blit11.py --output build-auroraos/generated/blit11_blob.h
-          test -s build-auroraos/generated/aurora_core_audio.h
-          test -s build-auroraos/generated/blit11_blob.h
 
       - name: Configure native RPG Maker engine for Old 3DS
         working-directory: EasyRPG
@@ -91,7 +81,7 @@ jobs:
             -DPLAYER_ENABLE_BENCHMARKS=OFF \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS_RELEASE="-O3 -flto -DNDEBUG -fomit-frame-pointer -fno-math-errno" \
-            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -flto -DNDEBUG -fomit-frame-pointer -fno-math-errno -I$GITHUB_WORKSPACE/EasyRPG/build-auroraos/generated" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -flto -DNDEBUG -fomit-frame-pointer -fno-math-errno" \
             -DCMAKE_EXE_LINKER_FLAGS_RELEASE="-O3 -flto -Wl,--gc-sections"
 
       - name: Build OFF-native application
