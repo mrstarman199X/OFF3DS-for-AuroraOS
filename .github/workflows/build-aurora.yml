@@ -194,6 +194,11 @@ jobs:
           JOBS: 2
         run: bash ./builds/auroraos/build_portlibs.sh
 
+      - name: Build ARM11 framebuffer worker
+        working-directory: EasyRPG
+        run: |
+          python3 tools/build_blit11.py --output build-auroraos/generated/blit11_blob.h
+
       - name: Configure native RPG Maker engine for Old 3DS
         working-directory: EasyRPG
         env:
