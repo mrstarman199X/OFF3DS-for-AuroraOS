@@ -388,7 +388,7 @@ public:
         SetVisible(true);
         contents->Clear();
         const auto actors = Main_Data::game_party->GetActors();
-        const std::size_t count = std::min<std::size_t>(actors.size(), 4);
+        const std::size_t count = std::min<std::size_t>(actors.size(), std::size_t{4});
         for (std::size_t i = 0; i < count; ++i) {
             if (!actors[i]) continue;
             const int y = static_cast<int>(i) * 16;
