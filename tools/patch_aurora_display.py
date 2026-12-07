@@ -36,7 +36,7 @@ replace_once("src/baseui.h",
 
 # Aurora renders the world at 416x240, with a 320x240 bottom surface.
 replace_once("src/platform/auroraos/ui.h",
-    "#include <array>\n#include <memory>\n",
+    "#include <memory>\n",
     "#include <array>\n#include <cstdint>\n#include <memory>\n")
 
 replace_once("src/platform/auroraos/ui.h",
@@ -71,7 +71,7 @@ shutil.copyfile(Path("tools/build_blit11.py"), ROOT / "tools/build_blit11.py")
 # supplied by the build workflow before CMake compilation.
 replace_once("src/platform/auroraos/ui.cpp",
     "/* AuroraOS native UI backend for EasyRPG Player. */\n"
-    "/* The SDK owns both screen buffers; this backend copies the composed Player\n"
+    " * The SDK owns both screen buffers; this backend copies the composed Player\n"
     " * frame into the top-screen BGR framebuffer and leaves the bottom screen for\n"
     " * touch input / future message-window presentation.\n"
     " */\n",
