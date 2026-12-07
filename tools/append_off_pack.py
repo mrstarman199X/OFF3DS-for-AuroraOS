@@ -117,6 +117,8 @@ def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
 
 def build_from_root(root: Path, output: Path) -> tuple[int, int]:
     added = converted = 0
+    if not (root / "Music").is_dir():
+        raise SystemExit("the source checkout has no Music directory; use --source-zip OFF.zip")
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=9, allowZip64=True) as z:
         for folder in GAME_DIRS:
