@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       asset_bundle_url:
-        description: "Temporary direct-download URL for a ZIP containing OFF.zip, the supplied animated banner GIF, its jingle WAV, and and zacharie-mask.png"
+        description: "Temporary direct-download URL for a ZIP containing OFF.zip, the supplied animated banner GIF, its jingle WAV, and zacharie-mask.png"
         required: false
         type: string
 
@@ -301,7 +301,9 @@ jobs:
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-French-Full-Engine
-          path: EasyRPG/build-auroraos/OFF.bin
+          name: OFF-AuroraOS-French-Full-Game
+          path: |
+            EasyRPG/build-auroraos/OFF.bin
+            EasyRPG/build-auroraos/OFF-aShop-icon.png
           if-no-files-found: error
           retention-days: 14
