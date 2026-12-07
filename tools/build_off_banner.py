@@ -40,7 +40,7 @@ def main() -> int:
             gif.seek(i)
             frame = gif.convert("RGBA")
             frame = ImageOps.pad(
-                frame, (220, 128), method=Image.Resampling.LANCZOS,
+                frame, (240, 144), method=Image.Resampling.LANCZOS,
                 color=(0, 0, 0, 0), centering=(0.5, 0.5)
             )
             path = work / f"frame_{i:02d}.png"
@@ -66,7 +66,7 @@ def main() -> int:
         if not a.icon.is_file():
             raise SystemExit("Zacharie's mask PNG is required; refusing to substitute unrelated artwork.")
         icon_image = Image.open(a.icon).convert("RGBA")
-        icon_image = ImageOps.fit(icon_image, (48, 48), method=Image.Resampling.LANCZOS)
+        icon_image = ImageOps.fit(icon_image, (48, 48), method=Image.Resampling.NEAREST)
         a.export_icon.parent.mkdir(parents=True, exist_ok=True)
         icon_image.save(a.export_icon, format="PNG", optimize=True)
         if a.export_icon.stat().st_size > 16 * 1024:
