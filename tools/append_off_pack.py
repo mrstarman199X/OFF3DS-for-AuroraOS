@@ -86,7 +86,7 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
             input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
         if result.returncode != 0 or not wav_path.is_file():
-            raise SystemExit(Could not convert OFF MP3 music to mono IMA-ADPCM WAV:  +
+            raise SystemExit("Could not convert OFF MP3 music to mono IMA-ADPCM WAV: " +
                              result.stderr.decode("utf-8", "replace"))
         with wav_path.open("rb") as source, dst.open(copied, "w") as target:
             shutil.copyfileobj(source, target, length=1024 * 1024)
