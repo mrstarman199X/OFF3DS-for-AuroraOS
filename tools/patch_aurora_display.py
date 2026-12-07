@@ -166,6 +166,7 @@ replace_once("src/graphics.cpp",
     "#include \"graphics.h\"\n",
     "#include \"graphics.h\"\n"
     "#include \"main_data.h\"\n"
+    "#include \"game_party.h\"\n"
     "#include \"game_actor.h\"\n"
     "#include \"game_message.h\"\n")
 
