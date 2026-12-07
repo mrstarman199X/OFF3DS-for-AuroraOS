@@ -72,6 +72,27 @@ def is_precompressed_image(name: str) -> bool:
     # pass when the Old 3DS loads maps, faces, characters and menu graphics.
     return Path(name).suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
+def validate_ima_adpcm_wav(stream, name: str) -> None:
+    header = stream.read(96)
+    if len(header) < 44 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+        raise SystemExit(f"OFF audio entry is not a RIFF/WAVE file: {name}")
+    offset = 12
+    while offset + 8 <= len(header):
+        chunk = header[offset:offset + 4]
+        chunk_size = struct.unpack_from("<I", header, offset + 4)[0]
+        if chunk == b"fmt ":
+            if chunk_size < 16 or offset + 24 > len(header):
+                break
+            codec, channels, sample_rate = struct.unpack_from("<HHI", header, offset + 8)
+            if codec != 0x0011 or channels != 1 or sample_rate != 22050:
+                raise SystemExit(
+                    f"OFF audio has wrong runtime format in {name}: "
+                    f"codec=0x{codec:04x}, channels={channels}, rate={sample_rate}"
+                )
+            return
+        offset += 8 + chunk_size + (chunk_size & 1)
+    raise SystemExit(f"OFF audio is missing a valid fmt chunk: {name}")
+
 
 def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
@@ -224,12 +245,20 @@ def main() -> int:
             bad = z.testzip()
             if bad:
                 raise SystemExit(f"generated archive failed CRC validation: {bad}")
+            audio_count = 0
             for info in z.infolist():
                 name = info.filename.lower()
                 if name.endswith(".png") and info.compress_type != zipfile.ZIP_STORED:
                     raise SystemExit(f"PNG should be stored without a second DEFLATE pass: {info.filename}")
-                if ("/music/" in name or "/sound/" in name) and info.compress_type != zipfile.ZIP_STORED:
-                    raise SystemExit(f"audio should be stored in the embedded archive: {info.filename}")
+                if "/music/" in name or "/sound/" in name:
+                    if info.compress_type != zipfile.ZIP_STORED:
+                        raise SystemExit(f"audio should be stored in the embedded archive: {info.filename}")
+                    with z.open(info, "r") as stream:
+                        validate_ima_adpcm_wav(stream, info.filename)
+                    audio_count += 1
+            if audio_count == 0:
+                raise SystemExit("embedded OFF archive contains no playable Music/Sound files")
+            print(f"Validated {audio_count} mono 22.05 kHz IMA-ADPCM music/sound files")
         offset, size = append_archive(args.app, archive)
     with args.app.open("rb") as f:
         f.seek(-FOOTER_SIZE, os.SEEK_END)
