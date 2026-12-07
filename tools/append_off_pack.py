@@ -199,6 +199,17 @@ def main() -> int:
             bad = z.testzip()
             if bad:
                 raise SystemExit(f"generated archive failed CRC validation: {bad}")
+            names = set(z.namelist())
+            required = {"OFF.fr/RPG_RT.ldb", "OFF.fr/RPG_RT.lmt",
+                        "OFF.fr/FaceSet/le batteur2.png"}
+            missing = required - names
+            if missing:
+                raise SystemExit("OFF.zip is missing required OFF game files: " +
+                                 ", ".join(sorted(missing)))
+            music = [n for n in names if n.startswith("OFF.fr/Music/") and
+                     n.lower().endswith(".wav")]
+            if len(music) != 47:
+                raise SystemExit(f"Expected all 47 original OFF music tracks, found {len(music)}")
         offset, size = append_archive(args.app, archive)
     with args.app.open("rb") as f:
         f.seek(-FOOTER_SIZE, os.SEEK_END)

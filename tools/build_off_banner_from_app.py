@@ -27,7 +27,7 @@ def main():
     a=ap.parse_args()
     faces=Image.open(io.BytesIO(face_set(a.app))).convert("RGBA")
     if faces.size != (192,192): raise SystemExit(f"Unexpected OFF FaceSet dimensions: {faces.size}")
-    icon=faces.crop((0,0,48,48))
+    icon=faces.crop((144,48,192,96))
     sys.path.insert(0,str(a.banner_studio.resolve()))
     from bnrkit import project,container
     with tempfile.TemporaryDirectory(prefix="off-bnr-") as td:
@@ -55,7 +55,7 @@ def main():
         p["bloom"]={"enabled":False,"intensity":1.0,"radius":6.0}
         p["image"]={"path":"","screen":"top","x":0,"y":0,"scale":1.0,"format":"auto"}
         p["icon"]={"path":str(icon_path.resolve()),"format":"auto","animation":True}
-        p["jingle"]={"source":str(a.jingle.resolve()),"codec":"dsp","rate":22050,"channels":1,"max_seconds":15.0,"normalise":False,"trim":False,"loop":False}
+        p["jingle"]={"source":str(a.jingle.resolve()),"codec":"ima","rate":22050,"channels":1,"max_seconds":15.0,"normalise":False,"trim":False,"loop":False}
         anchor=project.default_node("OFF supplied animation",project.ANCHOR); anchor["spin"]=[0.0,speed,0.0]
         nodes=[anchor]
         for i,path in enumerate(paths):
@@ -76,5 +76,5 @@ def main():
         if not parsed.icon or len(parsed.nodes)!=steps+1 or not parsed.jingle: raise SystemExit("BNR failed icon/animation/audio validation")
         if abs(parsed.jingle.seconds()-15.0)>0.1: raise SystemExit(f"Pepper Steak jingle duration changed: {parsed.jingle.seconds():.2f}s")
         print(f"Built AuroraOS BNR v3: {len(blob):,} bytes; {steps} supplied GIF frames; {parsed.jingle.seconds():.2f}s supplied jingle")
-        print(f"Extracted 48x48 icon from OFF.zip: {icon_out.stat().st_size:,} bytes")
+        print(f"Extracted Zacharie 48x48 icon from OFF.zip: {icon_out.stat().st_size:,} bytes")
 if __name__=="__main__": main()
