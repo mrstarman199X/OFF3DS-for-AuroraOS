@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       asset_bundle_url:
-        description: "Temporary direct-download URL for a ZIP containing OFF.zip, the supplied animated banner GIF, its jingle WAV, and optionally zacharie-mask.png"
+        description: "Temporary direct-download URL for a ZIP containing OFF.zip, the supplied animated banner GIF, its jingle WAV, and and zacharie-mask.png"
         required: false
         type: string
 
@@ -98,9 +98,9 @@ jobs:
           OFF_SOURCE_ZIP="$(find "$ASSET_ROOT" -type f -name 'OFF.zip' -print -quit)"
           OFF_BANNER_GIF="$(find "$ASSET_ROOT" -type f -name 'OFF_battle_banner_400x240.gif' -print -quit)"
           OFF_BANNER_JINGLE="$(find "$ASSET_ROOT" -type f -name 'peppersteak_banner_15s.wav' -print -quit)"
-          OFF_MASK_ICON="$(find "$ASSET_ROOT" -type f -iname 'zacharie-mask.png' -print -quit || true)"
-          [[ -n "$OFF_SOURCE_ZIP" && -n "$OFF_BANNER_GIF" && -n "$OFF_BANNER_JINGLE" ]] || {
-            echo "::error::Asset bundle is missing OFF.zip, OFF_battle_banner_400x240.gif, or peppersteak_banner_15s.wav."
+          OFF_MASK_ICON="$(find "$ASSET_ROOT" -type f -iname 'zacharie-mask.png' -print -quit)"
+          [[ -n "$OFF_SOURCE_ZIP" && -n "$OFF_BANNER_GIF" && -n "$OFF_BANNER_JINGLE" && -n "$OFF_MASK_ICON" ]] || {
+            echo "::error::Asset bundle must contain OFF.zip, OFF_battle_banner_400x240.gif, peppersteak_banner_15s.wav, and zacharie-mask.png."
             exit 1
           }
           python3 - "$OFF_SOURCE_ZIP" <<'PY'
@@ -157,21 +157,18 @@ jobs:
           arm-none-eabi-size build-auroraos/easyrpg-player.elf
 
       - name: Build and embed the animated OFF Home Menu banner
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
+        if: \${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
         shell: bash
         run: |
           set -euo pipefail
-          ICON_ARGS=()
-          if [[ -n "$OFF_MASK_ICON" ]]; then
-            ICON_ARGS+=(--icon "$OFF_MASK_ICON")
-          fi
           python3 tools/build_off_banner.py \
             --gif "$OFF_BANNER_GIF" \
             --jingle "$OFF_BANNER_JINGLE" \
-            --fallback-icon src/OFF.icon \
+            --icon "$OFF_MASK_ICON" \
+            --export-icon "$RUNNER_TEMP/OFF-aShop-icon.png" \
             --banner-studio "$GITHUB_WORKSPACE/BannerStudio" \
-            --output "$RUNNER_TEMP/OFF.bnr" \
-            "${ICON_ARGS[@]}"
+            --output "$RUNNER_TEMP/OFF.bnr"
+          cp "$RUNNER_TEMP/OFF-aShop-icon.png" EasyRPG/build-auroraos/OFF-aShop-icon.png
           python3 EasyRPG/AuroraOS/sdk/appbanner.py \
             EasyRPG/build-auroraos/OFF.bin "$RUNNER_TEMP/OFF.bnr"
           python3 - <<'PY'
@@ -185,7 +182,11 @@ jobs:
               bnr = f.read(32)
           assert icon[:4] == b"AIC1", "embedded Aurora colour icon missing"
           assert bnr[:4] == b"BNR\x03", "embedded BNR v3 banner missing"
-          print(f"Verified embedded Aurora icon and BNR v3 banner ({os.path.getsize(p):,} bytes before game data)")
+          from PIL import Image
+          icon_path = "EasyRPG/build-auroraos/OFF-aShop-icon.png"
+          assert Image.open(icon_path).size == (48, 48)
+          assert os.path.getsize(icon_path) <= 16 * 1024
+          print(f"Verified embedded Aurora icon, BNR v3 banner, and 48x48 aShop PNG ({os.path.getsize(p):,} bytes before game data)")
           PY
 
       - name: Embed the complete original French OFF data
