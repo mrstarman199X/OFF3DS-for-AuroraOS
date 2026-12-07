@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mrstarman199X/EasyRPG-for-AuroraOS
-          ref: e81c77e180869ba5724c2580e4650a6db22befe3
+          ref: 4676a274f64ba57ae0de4ecc9f9d1ae3df03cd26
           path: EasyRPG
 
       - name: Get official AuroraOS SDK
@@ -231,7 +231,7 @@ jobs:
           arm-none-eabi-size build-auroraos/easyrpg-player.elf
 
       - name: Build and embed the animated OFF Home Menu banner
-        if: \${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
         shell: bash
         run: |
           set -euo pipefail
