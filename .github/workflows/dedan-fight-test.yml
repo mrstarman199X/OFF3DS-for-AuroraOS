@@ -4,8 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [ dedan-fight-test, Save-Editor ]
-  schedule:
-    - cron: '47 19 7 12 *' # one-time build trigger for the Save-Editor branch
 
 # Keep only the newest branch build running; rapid patcher fixes should not
 # leave several full ARM9 toolchain builds competing for the same runners.
