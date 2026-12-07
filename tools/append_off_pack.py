@@ -71,7 +71,7 @@ def is_audio_mp3(name: str) -> bool:
 
 def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
-    copied.compress_type = zipfile.ZIP_DEFLATED
+    copied.compress_type = zipfile.ZIP_STORED
     if info:
         copied.external_attr = info.external_attr
         copied.create_system = info.create_system
@@ -95,13 +95,15 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
 
 def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
-    copied.compress_type = zipfile.ZIP_DEFLATED
+    copied.compress_type = zipfile.ZIP_STORED
     if info:
         copied.external_attr = info.external_attr
         copied.create_system = info.create_system
         copied.flag_bits = info.flag_bits
 
     if is_audio_wav(name):
+        # IMA-ADPCM is already compressed; STORE avoids a second zlib pass at runtime.
+        copied.compress_type = zipfile.ZIP_STORED
         with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as tmp:
             with opener() as source:
                 converted = transcode_wav_to_adpcm(source, tmp)
@@ -130,7 +132,8 @@ def build_from_root(root: Path, output: Path) -> tuple[int, int]:
                     arc = "OFF.fr/" + path.relative_to(root).as_posix()
                     if is_game_file(arc):
                         if is_audio_mp3(arc):
-                            arc = arc[:-4] + ".wav"
+                            # Keep the exact .mp3 filename referenced by OFF events.
+                            # The RIFF signature selects dr_wav at runtime.
                             converted += write_mp3_entry(z, arc, lambda p=path: p.open("rb"))
                         else:
                             converted += write_entry(z, arc, lambda p=path: p.open("rb"))
@@ -158,9 +161,9 @@ def build_from_zip(source: Path, output: Path) -> tuple[int, int]:
             if info.is_dir() or not is_game_file(info.filename):
                 continue
             if is_audio_mp3(info.filename):
-                target_name = info.filename[:-4] + ".wav"
+                # Preserve the game event's original path; AudioDecoder sniffs RIFF.
                 converted += write_mp3_entry(
-                    dst, target_name, lambda i=info: src.open(i, "r"), info
+                    dst, info.filename, lambda i=info: src.open(i, "r"), info
                 )
             else:
                 converted += write_entry(
