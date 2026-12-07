@@ -234,20 +234,20 @@ replace_regex_once("src/graphics.cpp",
                     !Game_Message::IsMessageActive() &&
                     !Game_Message::IsMessagePending() && Main_Data::game_party) {
                 const auto actors = Main_Data::game_party->GetActors();
-                int y = 22;
+                int y = 4;
                 for (const auto* actor : actors) {
+                    if (y > 172) break;
                     if (!actor) continue;
                     bottom->TextDraw(16, y, 0, std::string(actor->GetName()));
-                    bottom->TextDraw(16, y + 30, 0, "Health");
-                    bottom->TextDraw(174, y + 30, 0,
+                    bottom->TextDraw(16, y + 18, 0, "Health");
+                    bottom->TextDraw(174, y + 18, 0,
                         std::to_string(actor->GetHp()) + " / " +
                         std::to_string(actor->GetMaxHp()));
-                    bottom->TextDraw(16, y + 54, 0, "Competence");
-                    bottom->TextDraw(174, y + 54, 0,
+                    bottom->TextDraw(16, y + 36, 0, "Competence");
+                    bottom->TextDraw(174, y + 36, 0,
                         std::to_string(actor->GetSp()) + " / " +
                         std::to_string(actor->GetMaxSp()));
-                    y += 76;
-                    if (y > 170) break;
+                    y += 56;
                 }
             }
             LocalDraw(dst, Priority_Transition, max_z);
