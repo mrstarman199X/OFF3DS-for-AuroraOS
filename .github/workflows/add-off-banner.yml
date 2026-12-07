@@ -1,0 +1,125 @@
+name: Add animated OFF Home Menu banner to the known-good build
+
+on:
+  push:
+    branches: [off-french-full-port]
+    paths:
+      - 'tools/build_off_banner_from_app.py'
+      - '.github/workflows/add-off-banner.yml'
+  workflow_dispatch:
+    inputs:
+      base_run_id:
+        description: 'Successful complete OFF build to patch (default is the known-good run)'
+        required: true
+        default: '47603831342'
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  banner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the OFF port and original icon
+        uses: actions/checkout@v4
+
+      - name: Download the known-good complete OFF build
+        uses: actions/download-artifact@v4
+        with:
+          name: OFF-AuroraOS-French-Full-Engine
+          run-id: \${{ inputs.base_run_id || '47603831342' }}
+          github-token: \${{ github.token }}
+          path: base
+
+      - name: Get the AuroraOS banner embedder
+        uses: actions/checkout@v4
+        with:
+          repository: TeamAuroraOS/AuroraOS
+          ref: 206f28557a631cbb2ee11e8542fc62704755335e
+          path: AuroraOS
+
+      - name: Get BNR Studio
+        uses: actions/checkout@v4
+        with:
+          repository: Cracko298/BannerStudio
+          ref: db0ea79d761829c20ce0ca66bfcf5670bd610a03
+          path: BannerStudio
+
+      - name: Install banner build dependency
+        run: python3 -m pip install --break-system-packages --upgrade pillow
+
+      - name: Build animated banner from OFF's original title art
+        run: |
+          set -euo pipefail
+          test -s base/OFF.bin
+          test -s game.ico
+          python3 tools/build_off_banner_from_app.py \
+            --app base/OFF.bin \
+            --banner-studio BannerStudio \
+            --icon game.ico \
+            --output "$RUNNER_TEMP/OFF.bnr"
+
+      - name: Embed banner while preserving the complete game archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import io, pathlib, struct, zipfile
+          app = pathlib.Path("base/OFF.bin")
+          data = app.read_bytes()
+          assert data[:4] == b"AURC", "base is not an AuroraOS app"
+          footer = data[-16:]
+          assert footer[:8] == b"OFFPK01\0", "known-good build is missing its OFF archive"
+          offset, size = struct.unpack("<II", footer[8:])
+          assert offset + size == len(data) - 16, "OFF archive bounds are invalid"
+          archive_bytes = data[offset:offset + size]
+          with zipfile.ZipFile(io.BytesIO(archive_bytes)) as z:
+              assert z.testzip() is None, "original OFF archive failed CRC validation"
+              assert "OFF.fr/RPG_RT.ldb" in z.namelist()
+              assert "OFF.fr/RPG_RT.lmt" in z.namelist()
+          pathlib.Path("base/OFF-app-core.bin").write_bytes(data[:offset])
+          pathlib.Path("base/OFF-game-data.zip").write_bytes(archive_bytes)
+          print(f"Preserved original embedded game archive: {len(archive_bytes):,} bytes")
+          PY
+
+          python3 AuroraOS/sdk/appbanner.py base/OFF-app-core.bin "$RUNNER_TEMP/OFF.bnr"
+
+          python3 - <<'PY'
+          import io, pathlib, struct, zipfile
+          root = pathlib.Path("base")
+          core = (root / "OFF-app-core.bin").read_bytes()
+          game = (root / "OFF-game-data.zip").read_bytes()
+          assert core[:4] == b"AURC"
+          payload_end = 36 + struct.unpack_from("<I", core, 8)[0]
+          assert core[payload_end:payload_end + 4] == b"AIC1", "Aurora colour icon was not embedded"
+          assert core[payload_end + 2056:payload_end + 2060] == b"BNR\x03", "animated BNR v3 banner was not embedded"
+          with zipfile.ZipFile(io.BytesIO(game)) as z:
+              assert z.testzip() is None
+              names = z.namelist()
+              assert "OFF.fr/RPG_RT.ldb" in names and "OFF.fr/RPG_RT.lmt" in names
+          footer = b"OFFPK01\0" + struct.pack("<II", len(core), len(game))
+          final = core + game + footer
+          (root / "OFF.bin").write_bytes(final)
+          check = (root / "OFF.bin").read_bytes()
+          assert check[-16:] == footer
+          banner_offset = 36 + struct.unpack_from("<I", check, 8)[0] + 2056
+          assert check[banner_offset:banner_offset + 4] == b"BNR\x03"
+          with zipfile.ZipFile(io.BytesIO(check[len(core):len(core) + len(game)])) as z:
+              assert z.testzip() is None
+          print(f"Verified final self-contained OFF.bin: {len(final):,} bytes")
+          print("Verified AURC app, embedded AIC1 icon, BNR v3 banner, and unchanged OFF game archive")
+          PY
+
+      - name: Upload the banner-enabled OFF application
+        uses: actions/upload-artifact@v4
+        with:
+          name: OFF-AuroraOS-French-Full-Game-with-Animated-Banner
+          path: |
+            base/OFF.bin
+            \${{ runner.temp }}/OFF.bnr
+            \${{ runner.temp }}/OFF-aShop-icon.png
+          if-no-files-found: error
+          retention-days: 14
