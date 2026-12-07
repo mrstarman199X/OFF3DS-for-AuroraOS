@@ -152,7 +152,7 @@ jobs:
               print(f"::warning::OFF.bin exceeds the aShop limit by {size-limit:,} bytes; the complete build is retained for testing.")
           PY
 
-      - name: Build the animated OFF banner from the original title artwork
+      - name: Build the AuroraOS BNR v3 banner from the supplied OFF GIF and Pepper Steak audio
         shell: bash
         run: |
           set -euo pipefail
