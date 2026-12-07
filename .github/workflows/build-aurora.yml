@@ -2,8 +2,11 @@ name: Build complete OFF game on AuroraOS
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main, off-engine-port, off-french-full-port ]
+    inputs:
+      off_zip_url:
+        description: "Public, temporary download URL for the original OFF.zip source archive"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -23,7 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mrstarman199X/EasyRPG-for-AuroraOS
-          ref: f28753b68c9137cccbd47f8ebe398ccededbd7b1
+          ref: 32088b909ff2f1ae30b1a6b0fd01abc966128282
           path: EasyRPG
 
       - name: Get official AuroraOS SDK
@@ -41,6 +44,31 @@ jobs:
           echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-g++" --version
           meson --version
+
+      - name: Retrieve the original OFF.zip source archive
+        env:
+          OFF_ZIP_URL: ${{ inputs.off_zip_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$OFF_ZIP_URL" ]]; then
+            curl --fail --location --retry 3 "$OFF_ZIP_URL" -o "$RUNNER_TEMP/OFF.zip"
+          elif [[ -f game-data/OFF.zip ]]; then
+            cp game-data/OFF.zip "$RUNNER_TEMP/OFF.zip"
+          else
+            echo "::error::The complete Library OFF.zip must be supplied as a temporary download URL or placed at game-data/OFF.zip. Refusing to build an app without its soundtrack."
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/OFF.zip" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None, "OFF.zip failed CRC validation"
+              names = z.namelist()
+              assert "OFF.fr/RPG_RT.ldb" in names and "OFF.fr/RPG_RT.lmt" in names
+              music = [n for n in names if n.startswith("OFF.fr/Music/") and not n.endswith("/")]
+              assert music, "OFF.zip contains no original Music folder"
+              print(f"Validated OFF.zip: {len(names)} entries, {len(music)} music tracks")
+          PY
 
       - name: Build ARM946E-S static dependencies
         working-directory: EasyRPG
@@ -84,7 +112,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --root .
+          python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --source-zip "$RUNNER_TEMP/OFF.zip"
           python3 - <<'PY'
           import os, struct, zipfile
           p = "EasyRPG/build-auroraos/OFF.bin"
@@ -104,6 +132,9 @@ jobs:
                   assert z.testzip() is None, "embedded OFF archive failed CRC validation"
                   names = z.namelist()
                   assert "OFF.fr/RPG_RT.ldb" in names and "OFF.fr/RPG_RT.lmt" in names
+                  music = [n for n in names if n.startswith("OFF.fr/Music/") and not n.endswith("/")]
+                  assert music, "embedded OFF archive is missing its original soundtrack"
+                  print(f"Verified {len(music)} embedded music tracks")
                   print(f"Verified {len(names)} original game files in the embedded OFF archive")
           size = os.path.getsize(p)
           limit = 8 * 1024 * 1024
