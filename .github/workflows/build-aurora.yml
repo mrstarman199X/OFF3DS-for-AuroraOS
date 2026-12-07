@@ -6,7 +6,19 @@ on:
   workflow_dispatch:
     inputs:
       asset_bundle_url:
-        description: "Temporary direct-download URL for a ZIP containing OFF.zip, the supplied animated banner GIF, its jingle WAV, and zacharie-mask.png"
+        description: "Temporary direct-download URL for a ZIP containing OFF.zip, the animated banner GIF, and its jingle WAV"
+        required: false
+        type: string
+      off_zip_url:
+        description: "Temporary direct-download URL for OFF.zip (alternative to asset_bundle_url)"
+        required: false
+        type: string
+      banner_gif_url:
+        description: "Temporary direct-download URL for OFF_battle_banner_400x240.gif"
+        required: false
+        type: string
+      jingle_url:
+        description: "Temporary direct-download URL for peppersteak_banner_15s.wav"
         required: false
         type: string
 
@@ -131,9 +143,12 @@ jobs:
           echo "Audio archive and animated BNR smoke tests passed."
 
       - name: Retrieve original OFF game and Home Menu assets
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.asset_bundle_url != '' || inputs.off_zip_url != '' || inputs.banner_gif_url != '' || inputs.jingle_url != '')) || hashFiles('game-data/OFF.zip') != '' }}
         env:
           ASSET_BUNDLE_URL: ${{ inputs.asset_bundle_url }}
+          OFF_ZIP_URL: ${{ inputs.off_zip_url }}
+          BANNER_GIF_URL: ${{ inputs.banner_gif_url }}
+          JINGLE_URL: ${{ inputs.jingle_url }}
         shell: bash
         run: |
           set -euo pipefail
@@ -158,12 +173,35 @@ jobs:
                           while chunk := src.read(1024 * 1024):
                               dst.write(chunk)
           PY
-          elif [[ -f game-data/OFF.zip ]]; then
-            cp game-data/OFF.zip "$ASSET_ROOT/OFF.zip"
-            cp game-data/OFF_battle_banner_400x240.gif "$ASSET_ROOT/" 2>/dev/null || true
-            cp game-data/peppersteak_banner_15s.wav "$ASSET_ROOT/" 2>/dev/null || true
-            cp game-data/zacharie-mask.png "$ASSET_ROOT/" 2>/dev/null || true
           else
+            if [[ -n "$OFF_ZIP_URL" ]]; then
+              curl --fail --location --retry 3 "$OFF_ZIP_URL" -o "$ASSET_ROOT/OFF.zip"
+            elif [[ -f game-data/OFF.zip ]]; then
+              cp game-data/OFF.zip "$ASSET_ROOT/OFF.zip"
+            fi
+            if [[ -n "$BANNER_GIF_URL" ]]; then
+              curl --fail --location --retry 3 "$BANNER_GIF_URL" -o "$ASSET_ROOT/OFF_battle_banner_400x240.gif"
+            elif [[ -f game-data/OFF_battle_banner_400x240.gif ]]; then
+              cp game-data/OFF_battle_banner_400x240.gif "$ASSET_ROOT/"
+            fi
+            if [[ -n "$JINGLE_URL" ]]; then
+              curl --fail --location --retry 3 "$JINGLE_URL" -o "$ASSET_ROOT/peppersteak_banner_15s.wav"
+            elif [[ -f game-data/peppersteak_banner_15s.wav ]]; then
+              cp game-data/peppersteak_banner_15s.wav "$ASSET_ROOT/"
+            fi
+            if [[ -f game-data/zacharie-mask.png ]]; then
+              cp game-data/zacharie-mask.png "$ASSET_ROOT/"
+            fi
+          fi
+          OFF_SOURCE_ZIP="$(find "$ASSET_ROOT" -type f -name 'OFF.zip' -print -quit)"
+          OFF_BANNER_GIF="$(find "$ASSET_ROOT" -type f -name 'OFF_battle_banner_400x240.gif' -print -quit)"
+          OFF_BANNER_JINGLE="$(find "$ASSET_ROOT" -type f -name 'peppersteak_banner_15s.wav' -print -quit)"
+          OFF_MASK_ICON="$(find "$ASSET_ROOT" -type f -iname 'zacharie-mask.png' -print -quit)"
+          [[ -n "$OFF_SOURCE_ZIP" && -n "$OFF_BANNER_GIF" && -n "$OFF_BANNER_JINGLE" ]] || {
+            echo "::error::Supply OFF.zip, OFF_battle_banner_400x240.gif and peppersteak_banner_15s.wav via direct URLs or asset_bundle_url."
+            exit 1
+          }
+          if [[ -z "$OFF_MASK_ICON" ]]; then
             echo "::error::The ChatGPT Library is private to this session and GitHub Actions cannot read it directly. Supply a temporary direct-download ZIP containing OFF.zip, OFF_battle_banner_400x240.gif and peppersteak_banner_15s.wav."
             exit 1
           fi
