@@ -202,15 +202,6 @@ jobs:
             exit 1
           }
           if [[ -z "$OFF_MASK_ICON" ]]; then
-            echo "::error::The ChatGPT Library is private to this session and GitHub Actions cannot read it directly. Supply a temporary direct-download ZIP containing OFF.zip, OFF_battle_banner_400x240.gif and peppersteak_banner_15s.wav."
-            exit 1
-          fi
-          OFF_SOURCE_ZIP="$(find "$ASSET_ROOT" -type f -name 'OFF.zip' -print -quit)"
-          OFF_BANNER_GIF="$(find "$ASSET_ROOT" -type f -name 'OFF_battle_banner_400x240.gif' -print -quit)"
-          OFF_BANNER_JINGLE="$(find "$ASSET_ROOT" -type f -name 'peppersteak_banner_15s.wav' -print -quit)"
-          OFF_MASK_ICON="$(find "$ASSET_ROOT" -type f -iname 'zacharie-mask.png' -print -quit)"
-          if [[ -z "$OFF_MASK_ICON" ]]; then
-            python3 -m pip install --disable-pip-version-check --quiet Pillow
             python3 - "$OFF_SOURCE_ZIP" "$ASSET_ROOT/zacharie-mask.png" <<'PY'
           import io, pathlib, sys, zipfile
           from PIL import Image
@@ -225,8 +216,8 @@ jobs:
           PY
             OFF_MASK_ICON="$ASSET_ROOT/zacharie-mask.png"
           fi
-          [[ -n "$OFF_SOURCE_ZIP" && -n "$OFF_BANNER_GIF" && -n "$OFF_BANNER_JINGLE" && -n "$OFF_MASK_ICON" ]] || {
-            echo "::error::Asset bundle must contain OFF.zip, OFF_battle_banner_400x240.gif, and peppersteak_banner_15s.wav. The mask icon is extracted from OFF.zip."
+          [[ -n "$OFF_MASK_ICON" ]] || {
+            echo "::error::Could not derive the 48x48 Home Menu icon from OFF.fr/game.ico."
             exit 1
           }
           python3 - "$OFF_SOURCE_ZIP" <<'PY'
