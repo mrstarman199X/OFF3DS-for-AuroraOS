@@ -21,7 +21,7 @@ def replace_regex_once(path: str, pattern: str, replacement: str) -> None:
         raise SystemExit(f"{path}: expected one regex patch anchor, found {count}")
     p.write_text(updated, encoding="utf-8")
 
-# The game canvas is 416x240 (16:9). The physical top display is 400x240.
+# The game canvas is 416x240. The physical top display is 400x240.
 # Player offsets keep the original 320px-wide menus/dialogue centered.
 replace_once("src/player.cpp",
     "\tMain_Data::Init();\n\n\tDisplayUi.reset();\n",
@@ -193,8 +193,9 @@ replace_regex_once("src/graphics.cpp",
             }
 
             LocalDraw(dst, min_z, Priority_Window - 1);
+            // Keep the lower display independent: never copy the map/world
+            // canvas here. Only actual window/UI drawables are composited below.
             bottom->Fill(Color(0, 0, 0, 255));
-            bottom->StretchBlit(bottom->GetRect(), dst, dst.GetRect(), 255);
 
             if (!aurora_ui_surface ||
                 aurora_ui_surface->GetWidth() != dst.GetWidth() ||
