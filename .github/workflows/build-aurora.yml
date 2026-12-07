@@ -16,7 +16,7 @@ jobs:
       image: devkitpro/devkitarm:20260610
       options: --user root
     steps:
-      - name: Check out OFF game data and packaging
+      - name: Check out OFF3DS source code only (game data is supplied separately)
         uses: actions/checkout@v4
 
       - name: Check out the adapted RPG Maker engine
@@ -32,6 +32,34 @@ jobs:
           repository: TeamAuroraOS/AuroraOS
           ref: 206f28557a631cbb2ee11e8542fc62704755335e
           path: EasyRPG/AuroraOS
+
+      - name: Download the user-provided OFF.zip (required source of all game files)
+        env:
+          OFF_ZIP_URL: ${{ secrets.OFF_ZIP_URL }}
+          OFF_BANNER_GIF_URL: ${{ secrets.OFF_BANNER_GIF_URL }}
+          OFF_JINGLE_WAV_URL: ${{ secrets.OFF_JINGLE_WAV_URL }}
+        run: |
+          set -euo pipefail
+          for key in OFF_ZIP_URL OFF_BANNER_GIF_URL OFF_JINGLE_WAV_URL; do
+            test -n "${!key:-}" || { echo "::error::Missing Actions secret $key. The build refuses repository game assets or substitute banner/audio."; exit 1; }
+          done
+          curl --fail --location --retry 3 "$OFF_ZIP_URL" -o "$RUNNER_TEMP/OFF.zip"
+          curl --fail --location --retry 3 "$OFF_BANNER_GIF_URL" -o "$GITHUB_WORKSPACE/assets/OFF_battle_banner_400x240.gif"
+          curl --fail --location --retry 3 "$OFF_JINGLE_WAV_URL" -o "$GITHUB_WORKSPACE/assets/peppersteak_banner_15s.wav"
+          python3 - "$RUNNER_TEMP/OFF.zip" "$GITHUB_WORKSPACE/assets/OFF_battle_banner_400x240.gif" "$GITHUB_WORKSPACE/assets/peppersteak_banner_15s.wav" <<'PY'
+          import sys, zipfile, wave
+          from PIL import Image
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None, "OFF.zip failed CRC validation"
+              names=set(z.namelist())
+              assert {"OFF.fr/RPG_RT.ldb","OFF.fr/RPG_RT.lmt","OFF.fr/FaceSet/le batteur2.png"} <= names
+              music=[x for x in names if x.startswith("OFF.fr/Music/") and x.lower().endswith((".wav",".mp3"))]
+              assert len(music) >= 40, f"Original OFF soundtrack incomplete: {len(music)} tracks"
+              print(f"Verified OFF.zip: {len(names)} entries, {len(music)} original music tracks")
+          im=Image.open(sys.argv[2]); assert im.format=="GIF" and im.size==(400,240)
+          with wave.open(sys.argv[3]) as a:
+              assert a.getnframes()/a.getframerate() >= 14.9
+          PY
 
       - name: Get BNR Studio banner compiler
         uses: actions/checkout@v4
@@ -96,7 +124,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --root .
+          python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --source-zip "$RUNNER_TEMP/OFF.zip"
           python3 - <<'PY'
           import os, struct, zipfile
           p = "EasyRPG/build-auroraos/OFF.bin"
@@ -131,7 +159,8 @@ jobs:
           python3 tools/build_off_banner_from_app.py \
             --app EasyRPG/build-auroraos/OFF.bin \
             --banner-studio "$GITHUB_WORKSPACE/BannerStudio" \
-            --icon "$GITHUB_WORKSPACE/assets/Zacharie-HomeMenu-Icon-48x48.png" \
+            --animation "$GITHUB_WORKSPACE/assets/OFF_battle_banner_400x240.gif" \
+            --jingle "$GITHUB_WORKSPACE/assets/peppersteak_banner_15s.wav" \
             --output "$RUNNER_TEMP/OFF.bnr"
 
       - name: Embed the AuroraOS BNR v3 banner and preserve the exact game archive
@@ -182,6 +211,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: OFF-AuroraOS-French-Full-Game-Dual-Screen-Banner
-          path: EasyRPG/build-auroraos/OFF.bin
+          path: |
+            EasyRPG/build-auroraos/OFF.bin
+            EasyRPG/build-auroraos/OFF-aShop-icon.png
           if-no-files-found: error
           retention-days: 14

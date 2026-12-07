@@ -131,37 +131,6 @@ def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     return False
 
 
-def build_from_root(root: Path, output: Path) -> tuple[int, int]:
-    added = converted = 0
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED,
-                         compresslevel=9, allowZip64=True) as z:
-        for folder in GAME_DIRS:
-            base = root / folder
-            if not base.is_dir():
-                continue
-            for path in sorted(base.rglob("*")):
-                if path.is_file():
-                    arc = "OFF.fr/" + path.relative_to(root).as_posix()
-                    if is_game_file(arc):
-                        if is_audio_mp3(arc):
-                            arc = arc[:-4] + ".wav"
-                            converted += write_mp3_entry(z, arc, lambda p=path: p.open("rb"))
-                        else:
-                            converted += write_entry(z, arc, lambda p=path: p.open("rb"))
-                        added += 1
-        for path in sorted(root.glob("Map*.lmu")):
-            arc = "OFF.fr/" + path.name
-            converted += write_entry(z, arc, lambda p=path: p.open("rb"))
-            added += 1
-        for name in GAME_FILES:
-            path = root / name
-            if path.is_file():
-                arc = "OFF.fr/" + name
-                converted += write_entry(z, arc, lambda p=path: p.open("rb"))
-                added += 1
-    return added, converted
-
-
 def build_from_zip(source: Path, output: Path) -> tuple[int, int]:
     added = converted = 0
     with zipfile.ZipFile(source, "r") as src, zipfile.ZipFile(
@@ -215,17 +184,15 @@ def append_archive(app: Path, archive: Path) -> tuple[int, int]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--app", required=True, type=Path)
-    ap.add_argument("--root", type=Path, help="game-data root in the source checkout")
     ap.add_argument("--source-zip", type=Path, help="full OFF.zip from the Library")
     args = ap.parse_args()
-    if bool(args.root) == bool(args.source_zip):
-        ap.error("provide exactly one of --root or --source-zip")
+    if not args.source_zip:
+        ap.error("--source-zip is required; repository game files are never a source")
     if not args.app.is_file():
         raise SystemExit(f"app not found: {args.app}")
     with tempfile.TemporaryDirectory(prefix="offpack-") as td:
         archive = Path(td) / "OFF.fr.zip"
-        count, converted = (build_from_zip(args.source_zip, archive) if args.source_zip
-                            else build_from_root(args.root, archive))
+        count, converted = build_from_zip(args.source_zip, archive)
         if not count:
             raise SystemExit("no OFF game files were found to package")
         with zipfile.ZipFile(archive, "r") as z:
