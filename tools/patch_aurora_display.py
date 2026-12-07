@@ -120,33 +120,33 @@ replace_once("src/player.cpp",
 # exposes only existing map tiles; no map files or events are enlarged/edited.
 replace_once("src/platform/auroraos/ui.h",
     "    void UpdateDisplay() override;\n",
-    "\tvoid UpdateDisplay() override;\n"
-    "\tvoid DrawScene() override;\n")
+    "    void UpdateDisplay() override;\n"
+    "    void DrawScene() override;\n")
 
 replace_once("src/platform/auroraos/ui.h",
-    "\tbool stretch_ = false;\n"
-    "\tbool touch_enabled_ = true;\n",
-    "\tbool touch_enabled_ = true;\n"
-    "\tBitmapRef background_surface;\n"
-    "\tBitmapRef ui_surface;\n"
-    "\tBitmapRef overlay_surface;\n")
+    "    bool stretch_ = false;\n"
+    "    bool touch_enabled_ = true;\n",
+    "    bool touch_enabled_ = true;\n"
+    "    BitmapRef background_surface;\n"
+    "    BitmapRef ui_surface;\n"
+    "    BitmapRef overlay_surface;\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     '#include "bitmap.h"\n',
     '#include <array>\n#include "bitmap.h"\n#include "graphics.h"\n#include "transition.h"\n')
 
 replace_once("src/platform/auroraos/ui.cpp",
-    "\tstretch_ = vcfg.stretch.Get();\n"
-    "\ttouch_enabled_ = vcfg.touch_ui.Get();\n",
-    "\tSetGameResolution(ConfigEnum::GameResolution::Widescreen);\n"
-    "\ttouch_enabled_ = vcfg.touch_ui.Get();\n")
+    "    stretch_ = vcfg.stretch.Get();\n"
+    "    touch_enabled_ = vcfg.touch_ui.Get();\n",
+    "    SetGameResolution(ConfigEnum::GameResolution::Widescreen);\n"
+    "    touch_enabled_ = vcfg.touch_ui.Get();\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     "    main_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n",
-    "\tmain_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
-    "\tbackground_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
-    "\tui_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));\n"
-    "\toverlay_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));\n")
+    "    main_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
+    "    background_surface = Bitmap::Create(width, height, Color(0, 0, 0, 255));\n"
+    "    ui_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));\n"
+    "    overlay_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
     "        mouse_pos.x = hid_touch_x() * current_display_mode.width /\n"
