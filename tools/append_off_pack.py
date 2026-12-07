@@ -276,6 +276,8 @@ def main() -> int:
                 raise SystemExit(f"generated archive failed CRC validation: {bad}")
             audio_count = 0
             for info in z.infolist():
+                if info.is_dir():
+                    continue
                 name = info.filename.lower()
                 if name.endswith(".png") and info.compress_type != zipfile.ZIP_STORED:
                     raise SystemExit(f"PNG should be stored without a second DEFLATE pass: {info.filename}")
