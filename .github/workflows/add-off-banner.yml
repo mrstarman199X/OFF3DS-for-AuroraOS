@@ -30,8 +30,8 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: OFF-AuroraOS-French-Full-Engine
-          run-id: \${{ inputs.base_run_id || '47603831342' }}
-          github-token: \${{ github.token }}
+          run-id: ${{ inputs.base_run_id || '47603831342' }}
+          github-token: ${{ github.token }}
           path: base
 
       - name: Get the AuroraOS banner embedder
@@ -119,7 +119,7 @@ jobs:
           name: OFF-AuroraOS-French-Full-Game-with-Animated-Banner
           path: |
             base/OFF.bin
-            \${{ runner.temp }}/OFF.bnr
-            \${{ runner.temp }}/OFF-aShop-icon.png
+            ${{ runner.temp }}/OFF.bnr
+            ${{ runner.temp }}/OFF-aShop-icon.png
           if-no-files-found: error
           retention-days: 14
