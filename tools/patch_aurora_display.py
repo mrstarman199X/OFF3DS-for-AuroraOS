@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the dual-screen and 16:9 map-viewport patch to the pinned run-476 engine."""
+"""Apply the dual-screen and native-aspect map-viewport patch to the pinned run-476 engine."""
 from pathlib import Path
 import re
 
@@ -161,8 +161,8 @@ replace_once("src/platform/auroraos/ui.cpp",
     "    cfg.stretch.SetOptionVisible(true);\n",
     "    cfg.stretch.SetOptionVisible(false);\n")
 
-# Draw the scene's world layer on the top screen. A scaled world-only copy forms
-# the bottom-screen background; all windows/text are then drawn there at 1:1.
+# Draw the scene's world layer only on the top screen. The lower display is an
+# independent UI surface; windows and text are composited there at native size.
 replace_once("src/graphics.cpp",
     "\tstd::shared_ptr<Scene> current_scene;\n",
     "\tstd::shared_ptr<Scene> current_scene;\n"
@@ -188,7 +188,7 @@ replace_regex_once("src/graphics.cpp",
         if (bottom) {
             if (transition.IsActive() || transition.IsErasedNotActive()) {
                 LocalDraw(dst, min_z, max_z);
-                bottom->StretchBlit(bottom->GetRect(), dst, dst.GetRect(), 255);
+                // Keep transitions on the top display; never duplicate the world.\n                bottom->Fill(Color(0, 0, 0, 255));
                 return;
             }
 
