@@ -1,0 +1,144 @@
+name: Build OFF for AuroraOS (DIY install)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ dedan-fight-test, Save-Editor ]
+
+# Keep only the newest branch build running; rapid patcher fixes should not
+# leave several full ARM9 toolchain builds competing for the same runners.
+concurrency:
+  group: off-aurora-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-off-diy:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:20260610
+    steps:
+      - name: Install build tools
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build meson pkg-config python3 python3-pil python3-pip git ca-certificates zip
+          python3 -m pip install --break-system-packages --upgrade meson==1.3.2
+          meson --version
+          echo "$DEVKITPRO/devkitARM/bin" >> "$GITHUB_PATH"
+
+      - name: Check out OFF runner and EasyRPG source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Prepare AuroraOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --recursive https://github.com/TeamAuroraOS/AuroraOS.git AuroraOS
+          python3 tools/easyrpg-aurora/prepare_home_assets.py \
+            --face FaceSet-Zacharie.webp \
+            --banner OFF_battle_banner_400x240.gif \
+            --font Profont.fon \
+            --out build-home-assets
+          python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header.s build-home-assets/OFF-home.png OFF
+          python3 tools/easyrpg-aurora/generate_app_header.py AuroraOS/sdk tools/easyrpg-aurora/app_header_save_editor.s build-home-assets/OFF-home.png "OFF SAVE EDITOR"
+          test -s AuroraOS/sdk/include/aurora_app.h
+          test -s tools/easyrpg-aurora/app_header.s
+          test -s tools/easyrpg-aurora/app_header_save_editor.s
+
+      - name: Cross-compile EasyRPG dependencies for ARM9
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
+          export OFF_AURORA_PREFIX="$GITHUB_WORKSPACE/.off-aurora-prefix"
+          chmod +x tools/easyrpg-aurora/build-dependencies.sh
+          tools/easyrpg-aurora/build-dependencies.sh
+
+      - name: Prepare liblcf
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p vendor/easyrpg-player/lib
+          git clone --filter=blob:none https://github.com/EasyRPG/liblcf.git vendor/easyrpg-player/lib/liblcf
+          git -C vendor/easyrpg-player/lib/liblcf checkout 6854310c3432e553fd4ae672ce861899c80c3bd0
+
+      - name: Compile OFF AuroraOS DIY application
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
+          export OFF_AURORA_PREFIX="$GITHUB_WORKSPACE/.off-aurora-prefix"
+          export PKG_CONFIG_PATH="$OFF_AURORA_PREFIX/lib/pkgconfig"
+          export PKG_CONFIG_LIBDIR="$OFF_AURORA_PREFIX/lib/pkgconfig"
+          python3 tools/easyrpg-aurora/patch_player.py vendor/easyrpg-player
+          cmake -S tools/easyrpg-aurora -B build-off -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/tools/easyrpg-aurora/arm-toolchain.cmake" \
+            -DCMAKE_PREFIX_PATH="$OFF_AURORA_PREFIX" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-off --parallel "$(nproc)"
+          test -s build-off/OFF.bin
+          test -s build-off/OFF-Save-Editor.bin
+          app_root="package/SD/Aurora/Apps/C"
+          mkdir -p "$app_root/OFF"
+          cp build-off/OFF.bin "$app_root/OFF.bin"
+          cp build-off/OFF-Save-Editor.bin "$app_root/OFF-Save-Editor.bin"
+          # The patch manager's Pepper Steak loop is an app-side game-folder
+          # asset, so include it even when users merge this ZIP into an
+          # existing OFF folder containing their own game data.
+          cp peppersteak_banner_15s.wav "$app_root/OFF/peppersteak_banner_15s.wav"
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          app = Path("build-off/OFF.bin").read_bytes()
+          assert app[:4] == b"AURC", "missing AuroraOS C app header"
+          end = 36 + struct.unpack_from("<I", app, 8)[0]
+          assert app[end:end + 4] == b"AIC1", "missing OFF frog-mask Home Menu icon"
+          assert len(app[end:end + 2056]) == 2056, "truncated AIC1 icon"
+          editor = Path("build-off/OFF-Save-Editor.bin").read_bytes()
+          assert editor[:4] == b"AURC", "missing AuroraOS C app header in save editor"
+          editor_end = 36 + struct.unpack_from("<I", editor, 8)[0]
+          assert editor[editor_end:editor_end + 4] == b"AIC1", "missing save editor Home Menu icon"
+          assert len(editor[editor_end:editor_end + 2056]) == 2056, "truncated save editor icon"
+          print("Verified both standalone AuroraOS apps and embedded AIC1 icons")
+          PY
+          cat > package/BUILD_INFO.txt <<'INFO'
+          OFF for AuroraOS — DIY build
+          This ZIP contains the AuroraOS OFF application and a separate save editor.
+          The OFF game files are NOT embedded in OFF.bin and are NOT included.
+          Copy OFF.bin and OFF-Save-Editor.bin to SD:/Aurora/Apps/C/.
+          The save editor is a separate Home Menu app; it is not part of OFF.bin.
+          Create SD:/Aurora/Apps/C/OFF/ and place the original OFF game files
+          directly inside it, including RPG_RT.ldb, RPG_RT.lmt, maps and assets.
+          A future separate full-game build may embed the game data losslessly.
+          INFO
+          test -s "$app_root/OFF.bin"
+          cat >> package/BUILD_INFO.txt <<'INFO'
+
+          AUTOMATIC ASSET PREPARATION:
+          OFF.bin automatically creates lossless .XYZ sidecar caches for
+          compatible indexed PNG assets on first launch. Original game files
+          are never changed or deleted. Later launches reuse the prepared
+          caches; unsupported images continue loading from their originals.
+          INFO
+          test -s package/BUILD_INFO.txt
+          cat >> package/BUILD_INFO.txt <<'INFO'
+
+          SAVE EDITOR:
+          Launch OFF-Save-Editor.bin separately from the Aurora Home Menu.
+          It reads saves from SD:/Aurora/Apps/C/OFF/ and creates a .bak
+          backup before writing a modified save.
+          INFO
+          test -s package/BUILD_INFO.txt
+
+      - name: Upload install-ready SD package
+        uses: actions/upload-artifact@v4
+        with:
+          name: OFF-AuroraOS-DIY-Install
+          path: package/
+          if-no-files-found: error
+          retention-days: 14
