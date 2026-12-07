@@ -360,7 +360,11 @@ replace_once("src/scene_map.h",
     "#endif\n")
 
 replace_once("src/scene_map.cpp",
+    "\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\n"
+    "\n"
     "\tGame_Message::SetWindow(message_window.get());\n",
+    "\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\n"
+    "\n"
     "\tGame_Message::SetWindow(message_window.get());\n"
     "#if defined(OFF_AURORAOS_BUILD)\n"
     "\taurora_status_window.reset(new Window_AuroraPartyStatus());\n"
