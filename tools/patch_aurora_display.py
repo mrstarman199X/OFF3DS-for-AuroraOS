@@ -205,7 +205,7 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
         overlay_surface = Bitmap::Create(width, height, Color(0, 0, 0, 0));
     }
 
-    const auto& transition = Transition::instance();
+    auto& transition = Transition::instance();
     if (!transition.IsActive()) {
         if (transition.IsErasedNotActive()) {
             background_surface->Clear();
