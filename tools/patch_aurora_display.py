@@ -133,7 +133,7 @@ replace_once("src/platform/auroraos/ui.h",
 
 replace_once("src/platform/auroraos/ui.cpp",
     '#include "bitmap.h"\n',
-    '#include "bitmap.h"\n#include "graphics.h"\n#include "transition.h"\n')
+    '#include <array>\n#include "bitmap.h"\n#include "graphics.h"\n#include "transition.h"\n')
 
 replace_once("src/platform/auroraos/ui.cpp",
     "\tstretch_ = vcfg.stretch.Get();\n"
@@ -228,15 +228,22 @@ void AuroraUi::UpdateDisplay() {
     const int ui_source_x = std::max(0, (src_w - SCREEN_BOTTOM_WIDTH) / 2);
     const int ui_destination_x = std::max(0, (SCREEN_BOTTOM_WIDTH - src_w) / 2);
 
+    std::array<int, SCREEN_TOP_WIDTH> top_x{};
+    std::array<int, SCREEN_BOTTOM_WIDTH> bottom_x{};
+    std::array<int, SCREEN_HEIGHT> source_y{};
+    for (int x = 0; x < SCREEN_TOP_WIDTH; ++x) top_x[x] = (x * src_w) / SCREEN_TOP_WIDTH;
+    for (int x = 0; x < SCREEN_BOTTOM_WIDTH; ++x) bottom_x[x] = (x * src_w) / SCREEN_BOTTOM_WIDTH;
+    for (int y = 0; y < SCREEN_HEIGHT; ++y) source_y[y] = (y * src_h) / SCREEN_HEIGHT;
+
     gfx_clear(SCREEN_TOP, COLOR_BLACK);
     gfx_clear(SCREEN_BOTTOM, COLOR_BLACK);
 
     // Top screen: the complete world/title/battle artwork, filling 400x240.
     // Windows and text are deliberately excluded from this layer.
     for (int x = 0; x < SCREEN_TOP_WIDTH; ++x) {
-        const int sx = (x * src_w) / SCREEN_TOP_WIDTH;
+        const int sx = top_x[x];
         for (int y = 0; y < SCREEN_HEIGHT; ++y) {
-            const int sy = (y * src_h) / SCREEN_HEIGHT;
+            const int sy = source_y[y];
             const uint8_t* p = bg + sy * bg_pitch + sx * 4;
             const uint8_t* o = overlay + sy * overlay_pitch + sx * 4;
             uint8_t* q = top + ((x * SCREEN_HEIGHT) + (SCREEN_HEIGHT - 1 - y)) * 3;
@@ -249,12 +256,12 @@ void AuroraUi::UpdateDisplay() {
     // Bottom screen: stretched scene background, then native-size windows.
     // Dialogue text/faces and menu text are never scaled with the background.
     for (int x = 0; x < SCREEN_BOTTOM_WIDTH; ++x) {
-        const int sx = (x * src_w) / SCREEN_BOTTOM_WIDTH;
+        const int sx = bottom_x[x];
         const bool has_ui = x >= ui_destination_x &&
             x < ui_destination_x + ui_copy_width;
         const int ux = ui_source_x + x - ui_destination_x;
         for (int y = 0; y < SCREEN_HEIGHT; ++y) {
-            const int sy = (y * src_h) / SCREEN_HEIGHT;
+            const int sy = source_y[y];
             const uint8_t* p = bg + sy * bg_pitch + sx * 4;
             const uint8_t* o = overlay + sy * overlay_pitch + sx * 4;
             uint8_t* q = bottom + ((x * SCREEN_HEIGHT) + (SCREEN_HEIGHT - 1 - y)) * 3;
@@ -303,8 +310,8 @@ replace_once("src/scene_title.cpp",
 # A compact party panel uses the game's real HP and SP/CP terms and values.
 # It appears on the touch screen during map exploration and hides for dialogue.
 replace_once("src/scene_map.cpp",
-    '#include "window_message.h"\n',
-    '#include "window_message.h"\n#include "window_base.h"\n#include "bitmap.h"\n')
+    '#include "scene_map.h"\n',
+    '#include <algorithm>\n#include "scene_map.h"\n#include "window_base.h"\n#include "bitmap.h"\n')
 
 replace_once("src/scene_map.cpp",
     "using namespace std::chrono_literals;\n\n",
