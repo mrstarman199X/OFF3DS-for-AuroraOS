@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mrstarman199X/EasyRPG-for-AuroraOS
-          ref: 537fbdbaef904eb41843acbdc0a3e1d38297035a
+          ref: 15a3ff7ae0a5f5408c72ee3c711fb5f153835190
           path: EasyRPG
 
       - name: Get official AuroraOS SDK
@@ -216,12 +216,15 @@ jobs:
                   music = [n for n in names if n.startswith("OFF.fr/Music/") and not n.endswith("/")]
                   assert music, "embedded OFF archive is missing its original soundtrack"
                   print(f"Verified {len(music)} embedded music tracks")
+                  mp3_name = "OFF.fr/Music/Judy Garland - Over the rainbow.mp3"
+                  assert mp3_name in names, "ending-map music track is missing"
+                  mp3_audio = z.read(mp3_name)
+                  assert mp3_audio[:4] == b"RIFF" and struct.unpack_from("<H", mp3_audio, 20)[0] == 0x11, "MP3-referenced track was not converted to dr_wav-compatible IMA ADPCM"
+                  print("Verified the ending-map track keeps its original filename and decodes as IMA ADPCM WAV")
                   print(f"Verified {len(names)} original game files in the embedded OFF archive")
           size = os.path.getsize(p)
-          limit = 8 * 1024 * 1024
-          print(f"Final OFF.bin: {size:,} bytes (aShop limit: {limit:,})")
-          if size > limit:
-              print(f"::warning::OFF.bin exceeds the aShop limit by {size-limit:,} bytes; the complete build is retained for testing.")
+          print(f"Final self-contained OFF.bin: {size:,} bytes")
+          print("No aShop size limit is assumed; the store's current upload limit must be verified separately.")
           PY
 
       - name: Upload complete OFF application
