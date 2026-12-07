@@ -11,7 +11,7 @@ game.mkdir(parents=True, exist_ok=True)
 
 excluded_dirs = {
     ".git", ".github", "src", "tools", "vendor", "AuroraOS",
-    "build", "build-off", "build-home-assets", "package", "game-data",
+    "build", "build-off", "build-home-assets", "build-romfs", "package", "game-data",
     "__pycache__",
 }
 for item in root.iterdir():
