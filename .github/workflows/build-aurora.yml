@@ -3,6 +3,8 @@ name: Build complete OFF game on AuroraOS
 on:
   push:
     branches: [off-french-full-port]
+    paths:
+      - 'game-data/**'
   workflow_dispatch:
     inputs:
       asset_bundle_url:
@@ -40,7 +42,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mrstarman199X/EasyRPG-for-AuroraOS
-          ref: 2b9e79166f255495455fbf861a4e357393ea6e07
+          ref: 7d44cc0ac89956ceccf0822088ea2c51620251e6
           path: EasyRPG
 
       - name: Get official AuroraOS SDK
@@ -143,7 +145,6 @@ jobs:
           echo "Audio archive and animated BNR smoke tests passed."
 
       - name: Retrieve original OFF game and Home Menu assets
-        if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.asset_bundle_url != '' || inputs.off_zip_url != '' || inputs.banner_gif_url != '' || inputs.jingle_url != '')) || hashFiles('game-data/OFF.zip') != '' }}
         env:
           ASSET_BUNDLE_URL: ${{ inputs.asset_bundle_url }}
           OFF_ZIP_URL: ${{ inputs.off_zip_url }}
@@ -267,9 +268,9 @@ jobs:
             -DPLAYER_ENABLE_TESTS=OFF \
             -DPLAYER_ENABLE_BENCHMARKS=OFF \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -fomit-frame-pointer -fno-math-errno" \
-            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fomit-frame-pointer -fno-math-errno" \
-            -DCMAKE_EXE_LINKER_FLAGS_RELEASE="-O3 -Wl,--gc-sections"
+            -DCMAKE_C_FLAGS_RELEASE="-O3 -flto -DNDEBUG -fomit-frame-pointer -fno-math-errno" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -flto -DNDEBUG -fomit-frame-pointer -fno-math-errno" \
+            -DCMAKE_EXE_LINKER_FLAGS_RELEASE="-O3 -flto -Wl,--gc-sections"
 
       - name: Build OFF-native application
         working-directory: EasyRPG
@@ -279,16 +280,8 @@ jobs:
           python3 -c "from pathlib import Path; p=Path('build-auroraos/OFF.bin'); d=p.read_bytes(); assert d[:4] == b'AURC'; assert len(d) > 36; print(f'AURC engine package verified: {len(d):,} bytes')"
           arm-none-eabi-size build-auroraos/easyrpg-player.elf
 
-      - name: Upload freshly compiled engine for full-game packaging
-        uses: actions/upload-artifact@v4
-        with:
-          name: OFF-AuroraOS-compiled-engine
-          path: EasyRPG/build-auroraos/OFF.bin
-          if-no-files-found: error
-          retention-days: 1
-
       - name: Build and embed the animated OFF Home Menu banner
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.asset_bundle_url != '' || (inputs.off_zip_url != '' && inputs.banner_gif_url != '' && inputs.jingle_url != ''))) || hashFiles('game-data/OFF.zip') != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -321,7 +314,7 @@ jobs:
           PY
 
       - name: Embed the complete original French OFF data
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.asset_bundle_url != '' || (inputs.off_zip_url != '' && inputs.banner_gif_url != '' && inputs.jingle_url != ''))) || hashFiles('game-data/OFF.zip') != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -360,7 +353,7 @@ jobs:
           PY
 
       - name: Upload complete OFF application
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.asset_bundle_url != '') || hashFiles('game-data/OFF.zip') != '' }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.asset_bundle_url != '' || (inputs.off_zip_url != '' && inputs.banner_gif_url != '' && inputs.jingle_url != ''))) || hashFiles('game-data/OFF.zip') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: OFF-AuroraOS-French-Full-Game
