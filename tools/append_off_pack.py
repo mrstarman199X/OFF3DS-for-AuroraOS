@@ -7,14 +7,12 @@ OFFPK01 footer and streams this archive directly from the same .bin.
 from __future__ import annotations
 
 import argparse
-import io
 import os
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 import tempfile
-import wave
 import zipfile
 
 FOOTER_MAGIC = b"OFFPK01\0"
@@ -51,22 +49,13 @@ def is_audio_wav(name: str) -> bool:
 
 
 def transcode_wav_to_adpcm(source, destination) -> bool:
-    """Compress WAV audio with IMA-ADPCM without downmixing or resampling it."""
-    audio = source.read()
-    try:
-        with wave.open(io.BytesIO(audio), "rb") as wav:
-            channels = wav.getnchannels()
-            sample_rate = wav.getframerate()
-    except (wave.Error, EOFError) as exc:
-        raise SystemExit(f"Could not inspect source WAV audio: {exc}")
-    if channels not in (1, 2):
-        raise SystemExit(f"Unsupported OFF WAV channel count: {channels}")
+    """Preconvert OFF audio to the engine's native mono 22.05 kHz IMA-ADPCM path."""
     with tempfile.NamedTemporaryFile(prefix="off-adpcm-", suffix=".wav") as tmp:
         result = subprocess.run(
             ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
-             "-vn", "-ac", str(channels), "-ar", str(sample_rate),
-             "-c:a", "adpcm_ima_wav", tmp.name],
-            input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav",
+             tmp.name],
+            input=source.read(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
         if result.returncode != 0 or os.path.getsize(tmp.name) <= 44:
             raise SystemExit("Could not convert OFF WAV audio to IMA-ADPCM: " +
@@ -91,7 +80,7 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
             audio = source.read()
         result = subprocess.run(
             ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
-             "-vn", "-c:a", "adpcm_ima_wav", str(wav_path)],
+             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav", str(wav_path)],
             input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
         if result.returncode != 0 or not wav_path.is_file():
