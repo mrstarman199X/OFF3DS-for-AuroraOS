@@ -18,7 +18,13 @@ jobs:
           ref: Save-Editor
           path: source
 
-      - name: Check out the BNR v3 builder
+      - name: Check out the BNR v3 builder script
+        uses: actions/checkout@v4
+        with:
+          ref: off-french-full-port
+          path: banner-source
+
+      - name: Check out BNR Studio
         uses: actions/checkout@v4
         with:
           repository: Cracko298/BannerStudio
