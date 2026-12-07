@@ -2,20 +2,17 @@
 """Append the French OFF game-data ZIP to an AuroraOS AURC app.
 
 The OS loader reads only the AURC payload. The native OFF runtime locates the
-OFFPK01 footer and streams this archive from the same .bin on first launch.
+OFFPK01 footer and streams this archive directly from the same .bin.
 """
 from __future__ import annotations
 
 import argparse
-from array import array
 import os
 from pathlib import Path
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
-import wave
 import zipfile
 
 FOOTER_MAGIC = b"OFFPK01\0"
@@ -51,33 +48,21 @@ def is_audio_wav(name: str) -> bool:
             and name.lower().endswith(".wav"))
 
 
-def downmix_wav(source, destination) -> bool:
-    """Stereo PCM is mixed to mono by AuroraOS anyway; store that result once."""
-    try:
-        with wave.open(source, "rb") as inp:
-            if inp.getnchannels() != 2 or inp.getsampwidth() != 2:
-                return False
-            with wave.open(destination, "wb") as out:
-                out.setnchannels(1)
-                out.setsampwidth(2)
-                out.setframerate(inp.getframerate())
-                out.setcomptype("NONE", "not compressed")
-                while True:
-                    raw = inp.readframes(8192)
-                    if not raw:
-                        break
-                    samples = array("h")
-                    samples.frombytes(raw)
-                    mono = array("h", (
-                        (samples[i] + samples[i + 1]) // 2
-                        for i in range(0, len(samples) - 1, 2)
-                    ))
-                    if sys.byteorder != "little":
-                        mono.byteswap()
-                    out.writeframesraw(mono.tobytes())
-        return True
-    except (EOFError, OSError, wave.Error, ValueError):
-        return False
+def transcode_wav_to_adpcm(source, destination) -> bool:
+    """Store music as compact mono IMA-ADPCM WAV; dr_wav decodes it at runtime."""
+    with tempfile.NamedTemporaryFile(prefix="off-adpcm-", suffix=".wav") as tmp:
+        result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
+             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav",
+             tmp.name],
+            input=source.read(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+        )
+        if result.returncode != 0 or os.path.getsize(tmp.name) <= 44:
+            raise SystemExit("Could not convert OFF WAV audio to mono IMA-ADPCM: " +
+                             result.stderr.decode("utf-8", "replace"))
+        with open(tmp.name, "rb") as encoded:
+            shutil.copyfileobj(encoded, destination, length=1024 * 1024)
+    return True
 
 
 def is_audio_mp3(name: str) -> bool:
@@ -96,12 +81,12 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
             audio = source.read()
         result = subprocess.run(
             ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
-             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le",
+             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav",
              str(wav_path)],
             input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
         if result.returncode != 0 or not wav_path.is_file():
-            raise SystemExit("Could not convert OFF MP3 music to 3DS PCM WAV: " +
+            raise SystemExit(Could not convert OFF MP3 music to mono IMA-ADPCM WAV:  +
                              result.stderr.decode("utf-8", "replace"))
         with wav_path.open("rb") as source, dst.open(copied, "w") as target:
             shutil.copyfileobj(source, target, length=1024 * 1024)
@@ -119,12 +104,11 @@ def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     if is_audio_wav(name):
         with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as tmp:
             with opener() as source:
-                converted = downmix_wav(source, tmp)
-            if converted:
-                tmp.seek(0)
-                with dst.open(copied, "w") as target:
-                    shutil.copyfileobj(tmp, target, length=1024 * 1024)
-                return True
+                converted = transcode_wav_to_adpcm(source, tmp)
+            tmp.seek(0)
+            with dst.open(copied, "w") as target:
+                shutil.copyfileobj(tmp, target, length=1024 * 1024)
+            return converted
 
     with opener() as source, dst.open(copied, "w") as target:
         shutil.copyfileobj(source, target, length=1024 * 1024)
@@ -239,7 +223,7 @@ def main() -> int:
     if footer[:8] != FOOTER_MAGIC or struct.unpack("<II", footer[8:]) != (offset, size):
         raise SystemExit("embedded OFF pack footer failed verification")
     print(f"Embedded {count} French game files: {size:,} bytes at {offset:,}")
-    print(f"Optimized {converted} audio files for the 3DS mono mixer")
+    print(f"Encoded {converted} audio files as mono IMA-ADPCM WAV for the 3DS mixer")
     print(f"Self-contained app: {args.app.stat().st_size:,} bytes")
     return 0
 
