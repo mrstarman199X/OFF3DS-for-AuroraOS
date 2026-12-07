@@ -70,7 +70,7 @@ shutil.copyfile(Path("tools/build_blit11.py"), ROOT / "tools/build_blit11.py")
 # Aurora SDK worker support. The generated audio header and worker blob are
 # supplied by the build workflow before CMake compilation.
 replace_once("src/platform/auroraos/ui.cpp",
-    "/* AuroraOS native UI backend for EasyRPG Player. */\n"
+    "/* AuroraOS native UI backend for EasyRPG Player.\n"
     " * The SDK owns both screen buffers; this backend copies the composed Player\n"
     " * frame into the top-screen BGR framebuffer and leaves the bottom screen for\n"
     " * touch input / future message-window presentation.\n"
