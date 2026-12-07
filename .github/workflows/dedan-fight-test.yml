@@ -83,66 +83,29 @@ jobs:
           cmake --build build-off --parallel "$(nproc)"
           test -s build-off/OFF.bin
           test -s build-off/OFF-Save-Editor.bin
-          app_root="package/SD/Aurora/Apps/C"
-          mkdir -p "$app_root/OFF"
-          # The game runs straight from ROMFS; no first-launch copy or install.
+          mkdir -p package
+          # Keep the entire OFF game inside this one app binary. ROMFS is
+          # read directly at runtime; nothing is copied out on first launch.
           mkdir -p build-romfs
           python3 tools/easyrpg-aurora/stage_romfs.py build-romfs
-          python3 AuroraOS/sdk/romfs.py set build-off/OFF.bin build-romfs -o "$app_root/OFF.bin"
-          python3 AuroraOS/sdk/romfs.py list "$app_root/OFF.bin" | tail -n 1
-          cp build-off/OFF-Save-Editor.bin "$app_root/OFF-Save-Editor.bin"
-          # The patch manager's Pepper Steak loop is an app-side game-folder
-          # asset, so include it even when users merge this ZIP into an
-          # existing OFF folder containing their own game data.
-          cp peppersteak_banner_15s.wav "$app_root/OFF/peppersteak_banner_15s.wav"
+          python3 AuroraOS/sdk/romfs.py set build-off/OFF.bin build-romfs -o package/OFF.bin
+          python3 AuroraOS/sdk/romfs.py list package/OFF.bin
           python3 - <<'PY'
           import struct
           from pathlib import Path
-          app = Path("build-off/OFF.bin").read_bytes()
+          app = Path("package/OFF.bin").read_bytes()
           assert app[:4] == b"AURC", "missing AuroraOS C app header"
           end = 36 + struct.unpack_from("<I", app, 8)[0]
-          assert app[end:end + 4] == b"AIC1", "missing OFF frog-mask Home Menu icon"
-          assert len(app[end:end + 2056]) == 2056, "truncated AIC1 icon"
-          editor = Path("build-off/OFF-Save-Editor.bin").read_bytes()
-          assert editor[:4] == b"AURC", "missing AuroraOS C app header in save editor"
-          editor_end = 36 + struct.unpack_from("<I", editor, 8)[0]
-          assert editor[editor_end:editor_end + 4] == b"AIC1", "missing save editor Home Menu icon"
-          assert len(editor[editor_end:editor_end + 2056]) == 2056, "truncated save editor icon"
-          print("Verified both standalone AuroraOS apps and embedded AIC1 icons")
+          assert app[end:end + 4] == b"AIC1", "missing OFF Home Menu icon"
+          assert app[-8:] == b"ROMFSEND", "missing embedded game data"
+          print(f"Verified self-contained OFF.bin: {len(app):,} bytes")
           PY
-          cat > package/BUILD_INFO.txt <<'INFO'
-          OFF for AuroraOS — DIY build
-          This ZIP contains the AuroraOS OFF application and a separate save editor.
-          The OFF game files are NOT embedded in OFF.bin and are NOT included.
-          Copy OFF.bin and OFF-Save-Editor.bin to SD:/Aurora/Apps/C/.
-          The save editor is a separate Home Menu app; it is not part of OFF.bin.
-          Create SD:/Aurora/Apps/C/OFF/ and place the original OFF game files
-          directly inside it, including RPG_RT.ldb, RPG_RT.lmt, maps and assets.
-          A future separate full-game build may embed the game data losslessly.
-          INFO
-          test -s "$app_root/OFF.bin"
-          cat >> package/BUILD_INFO.txt <<'INFO'
-
-          AUTOMATIC ASSET PREPARATION:
-          OFF.bin automatically creates lossless .XYZ sidecar caches for
-          compatible indexed PNG assets on first launch. Original game files
-          are never changed or deleted. Later launches reuse the prepared
-          caches; unsupported images continue loading from their originals.
-          INFO
-          test -s package/BUILD_INFO.txt
-          cat >> package/BUILD_INFO.txt <<'INFO'
-
-          SAVE EDITOR:
-          Launch OFF-Save-Editor.bin separately from the Aurora Home Menu.
-          It reads saves from SD:/Aurora/Apps/C/OFF/ and creates a .bak
-          backup before writing a modified save.
-          INFO
-          test -s package/BUILD_INFO.txt
+          test -s package/OFF.bin
 
       - name: Upload install-ready SD package
         uses: actions/upload-artifact@v4
         with:
-          name: OFF-AuroraOS-DIY-Install
-          path: package/
+          name: OFF-AuroraOS-Full-Game
+          path: package/OFF.bin
           if-no-files-found: error
           retention-days: 14
