@@ -1,6 +1,8 @@
 name: Build complete OFF game on AuroraOS
 
 on:
+  push:
+    branches: [off-french-full-port]
   workflow_dispatch:
     inputs:
       asset_bundle_url:
@@ -53,7 +55,11 @@ jobs:
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-g++" --version
           meson --version
 
+      - name: Validate packaging scripts
+        run: python3 -m py_compile tools/append_off_pack.py tools/build_off_banner.py
+
       - name: Retrieve original OFF game and Home Menu assets
+        if: ${{ inputs.asset_bundle_url != '' || hashFiles('game-data/OFF.zip') != '' }}
         env:
           ASSET_BUNDLE_URL: ${{ inputs.asset_bundle_url }}
         shell: bash
@@ -151,6 +157,7 @@ jobs:
           arm-none-eabi-size build-auroraos/easyrpg-player.elf
 
       - name: Build and embed the animated OFF Home Menu banner
+        if: ${{ inputs.asset_bundle_url != '' || hashFiles('game-data/OFF.zip') != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -182,6 +189,7 @@ jobs:
           PY
 
       - name: Embed the complete original French OFF data
+        if: ${{ inputs.asset_bundle_url != '' || hashFiles('game-data/OFF.zip') != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -217,6 +225,7 @@ jobs:
           PY
 
       - name: Upload complete OFF application
+        if: ${{ inputs.asset_bundle_url != '' || hashFiles('game-data/OFF.zip') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: OFF-AuroraOS-French-Full-Engine
