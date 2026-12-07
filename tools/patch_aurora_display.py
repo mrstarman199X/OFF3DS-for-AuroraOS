@@ -40,7 +40,7 @@ replace_once("src/graphics.cpp",
     "\tbool aurora_scene_changed = true;\n")
 
 replace_regex_once("src/graphics.cpp",
-    r"(void Graphics::Draw\\(Bitmap& dst\\) \\{.*?\\n\\})\\n\\nvoid Graphics::LocalDraw",
+    r"(void Graphics::Draw\(Bitmap& dst\) \{.*?\n\})\n\nvoid Graphics::LocalDraw",
     r"""\1
 
 void Graphics::DrawAuroraBackground(Bitmap& dst) {
@@ -163,7 +163,7 @@ replace_once("src/platform/auroraos/ui.cpp",
     "        mouse_pos.y = hid_touch_y() * current_display_mode.height / SCREEN_HEIGHT;\n")
 
 replace_regex_once("src/platform/auroraos/ui.cpp",
-    r"void AuroraUi::UpdateDisplay\\(\\) \\{.*?\\n\\}\\n\\nvoid AuroraUi::ToggleStretch\\(\\)",
+    r"void AuroraUi::UpdateDisplay\(\) \{.*?\n\}\n\nvoid AuroraUi::ToggleStretch\(\)",
     r"""void AuroraUi::DrawScene() {
     if (!main_surface) return;
 
@@ -311,7 +311,7 @@ replace_once("src/scene_title.cpp",
 # It appears on the touch screen during map exploration and hides for dialogue.
 replace_once("src/scene_map.cpp",
     '#include "scene_map.h"\n',
-    '#include <algorithm>\n#include "scene_map.h"\n#include "window_base.h"\n#include "bitmap.h"\n')
+    '#include <algorithm>\n#include <cstddef>\n#include "scene_map.h"\n#include "window_base.h"\n#include "bitmap.h"\n')
 
 replace_once("src/scene_map.cpp",
     "using namespace std::chrono_literals;\n\n",
@@ -342,8 +342,8 @@ public:
             if (!actors[i]) continue;
             const int y = static_cast<int>(i) * 16;
             DrawActorName(*actors[i], 0, y);
-            DrawActorHp(*actors[i], 92, y, 3, true);
-            DrawActorSp(*actors[i], 202, y, 3, true);
+            DrawActorHp(*actors[i], 92, y, 4, true);
+            DrawActorSp(*actors[i], 202, y, 4, true);
         }
     }
 };
