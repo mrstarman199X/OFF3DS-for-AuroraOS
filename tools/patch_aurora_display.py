@@ -161,6 +161,22 @@ replace_once("src/platform/auroraos/ui.cpp",
     "    cfg.stretch.SetOptionVisible(true);\n",
     "    cfg.stretch.SetOptionVisible(false);\n")
 
+# Add an idle-map status panel and give map dialogue the full lower display.
+replace_once("src/graphics.cpp",
+    "#include \\"graphics.h\\"\\n",
+    "#include \\"graphics.h\\"\\n"
+    "#include \\"main_data.h\\"\\n"
+    "#include \\"game_actor.h\\"\\n"
+    "#include \\"game_message.h\\"\\n")
+
+replace_once("src/scene_map.cpp",
+    "\\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\\n",
+    "#ifdef PLAYER_AURORAOS\\n"
+    "    message_window.reset(new Window_Message(Player::message_box_offset_x, 16, MESSAGE_BOX_WIDTH, 224));\\n"
+    "#else\\n"
+    "\\tmessage_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));\\n"
+    "#endif\\n")
+
 # Draw the scene's world layer only on the top screen. The lower display is an
 # independent UI surface; windows and text are composited there at native size.
 replace_once("src/graphics.cpp",
@@ -210,6 +226,29 @@ replace_regex_once("src/graphics.cpp",
             const int crop_x = std::max(0, (dst.GetWidth() - bottom->GetWidth()) / 2);
             bottom->Blit(0, 0, *aurora_ui_surface,
                 Rect(crop_x, 0, bottom->GetWidth(), bottom->GetHeight()), 255);
+
+            // The idle map view uses the lower display for readable character
+            // stats only. Dialogue and all menu scenes keep their own windows.
+            if (Scene::instance && Scene::instance->type == Scene::Map &&
+                    !Game_Message::IsMessageActive() &&
+                    !Game_Message::IsMessagePending() && Main_Data::game_party) {
+                const auto actors = Main_Data::game_party->GetActors();
+                int y = 22;
+                for (const auto* actor : actors) {
+                    if (!actor) continue;
+                    bottom->TextDraw(16, y, 0, std::string(actor->GetName()));
+                    bottom->TextDraw(16, y + 30, 0, "Health");
+                    bottom->TextDraw(174, y + 30, 0,
+                        std::to_string(actor->GetHp()) + " / " +
+                        std::to_string(actor->GetMaxHp()));
+                    bottom->TextDraw(16, y + 54, 0, "Competence");
+                    bottom->TextDraw(174, y + 54, 0,
+                        std::to_string(actor->GetSp()) + " / " +
+                        std::to_string(actor->GetMaxSp()));
+                    y += 76;
+                    if (y > 170) break;
+                }
+            }
             LocalDraw(dst, Priority_Transition, max_z);
             return;
         }
