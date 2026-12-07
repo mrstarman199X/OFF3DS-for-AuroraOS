@@ -19,7 +19,7 @@ import sys
 from PIL import Image, ImageOps
 
 
-def embedded_game_files(app: Path) -> tuple[bytes, bytes]:
+def embedded_game_files(app: Path) -> bytes:
     data = app.read_bytes()
     if data[:4] != b"AURC" or len(data) < 52:
         raise SystemExit("Input is not a complete AuroraOS application")
@@ -34,8 +34,7 @@ def embedded_game_files(app: Path) -> tuple[bytes, bytes]:
         if bad:
             raise SystemExit(f"Embedded OFF archive CRC failure: {bad}")
         title = archive.read("OFF.fr/Title/off.png")
-        icon = archive.read("OFF.fr/game.ico")
-    return title, icon
+    return title
 
 
 def make_animated_gif(title_bytes: bytes, path: Path) -> None:
@@ -60,10 +59,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--app", required=True, type=Path, help="known-good self-contained OFF.bin")
     ap.add_argument("--banner-studio", required=True, type=Path)
+    ap.add_argument("--icon", required=True, type=Path, help="original OFF game.ico from the source tree")
     ap.add_argument("--output", required=True, type=Path)
     args = ap.parse_args()
 
-    title_bytes, icon_bytes = embedded_game_files(args.app)
+    title_bytes = embedded_game_files(args.app)
     sys.path.insert(0, str(args.banner_studio.resolve()))
     from bnrkit import project, container
 
@@ -73,7 +73,7 @@ def main() -> int:
         icon_path = work / "OFF-mask.ico"
         export_icon = work / "OFF-aShop-icon.png"
         make_animated_gif(title_bytes, gif_path)
-        icon_path.write_bytes(icon_bytes)
+        icon_path.write_bytes(args.icon.read_bytes())
 
         icon = Image.open(icon_path).convert("RGBA")
         icon = ImageOps.fit(icon, (48, 48), method=Image.Resampling.NEAREST)
