@@ -29,6 +29,7 @@
 #include <vector>
 
 extern "C" int off_choose_game_directory(char *out, size_t cap);
+extern "C" const char *off_data_pack_error(void);
 extern "C" size_t off_aurora_audio_batch(const int16_t *input, size_t frames);
 extern "C" void off_aurora_audio_enable(int enabled);
 extern "C" int off_prepare_image_cache(const char *game_dir, int (*progress)(unsigned, unsigned));
@@ -844,10 +845,12 @@ extern "C" int off_easyrpg_application_main(void) {
         gfx_clear(SCREEN_TOP, RGB(8, 8, 12));
         gfx_clear(SCREEN_BOTTOM, RGB(8, 8, 12));
         gfx_print(SCREEN_TOP, 16, 20, FONT_TITLE, COLOR_WHITE, "OFF");
-        gfx_print(SCREEN_BOTTOM, 10, 28, FONT_REGULAR, COLOR_WHITE,
-                  "Game data not found");
-        gfx_print(SCREEN_BOTTOM, 10, 58, FONT_SMALL, COLOR_GRAY,
-                  "Place the OFF game files directly in the OFF app folder");
+        gfx_print(SCREEN_BOTTOM, 10, 24, FONT_REGULAR, COLOR_WHITE,
+                  "Embedded OFF data could not be prepared");
+        gfx_print(SCREEN_BOTTOM, 10, 54, FONT_SMALL, COLOR_GRAY,
+                  "%s", off_data_pack_error());
+        gfx_print(SCREEN_BOTTOM, 10, 86, FONT_SMALL, COLOR_GRAY,
+                  "Check the game data embedded in OFF.bin");
         while (app_loop() && !(hid_keys_down() & KEY_START)) {}
         return 1;
     }
