@@ -72,7 +72,6 @@ set(AURORA_OS
 
 set(APP_SOURCES
   "${OFF_ROOT}/src/main.c"
-  "${OFF_ROOT}/src/off_data_pack.c"
   "${OFF_ROOT}/src/platform/aurora/pthread_shim.c"
   "${OFF_ROOT}/src/platform/aurora/off_audio.c"
   "${AURORA_SDK}/runtime/app_start.s")
