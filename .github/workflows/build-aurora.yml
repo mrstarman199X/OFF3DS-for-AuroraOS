@@ -171,8 +171,23 @@ jobs:
           OFF_BANNER_GIF="$(find "$ASSET_ROOT" -type f -name 'OFF_battle_banner_400x240.gif' -print -quit)"
           OFF_BANNER_JINGLE="$(find "$ASSET_ROOT" -type f -name 'peppersteak_banner_15s.wav' -print -quit)"
           OFF_MASK_ICON="$(find "$ASSET_ROOT" -type f -iname 'zacharie-mask.png' -print -quit)"
+          if [[ -z "$OFF_MASK_ICON" ]]; then
+            python3 - "$OFF_SOURCE_ZIP" "$ASSET_ROOT/zacharie-mask.png" <<'PY'
+          import io, pathlib, sys, zipfile
+          from PIL import Image
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              raw = archive.read("OFF.fr/game.ico")
+          image = Image.open(io.BytesIO(raw)).convert("RGBA")
+          image = image.resize((48, 48), Image.Resampling.NEAREST)
+          output = pathlib.Path(sys.argv[2])
+          image.save(output, format="PNG", optimize=True)
+          assert image.size == (48, 48) and output.stat().st_size <= 16 * 1024
+          print(f"Created 48x48 OFF mask icon from original game.ico: {output.stat().st_size} bytes")
+          PY
+            OFF_MASK_ICON="$ASSET_ROOT/zacharie-mask.png"
+          fi
           [[ -n "$OFF_SOURCE_ZIP" && -n "$OFF_BANNER_GIF" && -n "$OFF_BANNER_JINGLE" && -n "$OFF_MASK_ICON" ]] || {
-            echo "::error::Asset bundle must contain OFF.zip, OFF_battle_banner_400x240.gif, peppersteak_banner_15s.wav, and zacharie-mask.png."
+            echo "::error::Asset bundle must contain OFF.zip, OFF_battle_banner_400x240.gif, and peppersteak_banner_15s.wav. The mask icon is extracted from OFF.zip."
             exit 1
           }
           python3 - "$OFF_SOURCE_ZIP" <<'PY'
