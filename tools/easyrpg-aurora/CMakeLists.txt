@@ -62,7 +62,7 @@ target_compile_definitions(easyrpg_libretro PRIVATE USE_JOYSTICK=1 SUPPORT_JOYST
 
 set(AURORA_RUNTIME
   app_main.c app_gfx.c app_console.c app_hid.c app_sound.c app_cam.c
-  app_fs.c app_sys.c app_syscalls.c app_net.c app_socket.c app_dirent.c)
+  app_fs.c app_romfs.c app_sys.c app_syscalls.c app_net.c app_socket.c app_dirent.c)
 set(AURORA_OS
   screen.c i2c.c power.c model.c assets.c image.c jpeg.c wavload.c
   container.c ff.c ffunicode.c diskio.c sdmmc.c
@@ -72,6 +72,7 @@ set(AURORA_OS
 
 set(APP_SOURCES
   "${OFF_ROOT}/src/main.c"
+  "${OFF_ROOT}/src/off_data_pack.c"
   "${OFF_ROOT}/src/platform/aurora/pthread_shim.c"
   "${OFF_ROOT}/src/platform/aurora/off_audio.c"
   "${AURORA_SDK}/runtime/app_start.s")
