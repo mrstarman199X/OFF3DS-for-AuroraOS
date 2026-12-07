@@ -198,6 +198,7 @@ jobs:
         working-directory: EasyRPG
         run: |
           python3 tools/build_blit11.py --output build-auroraos/generated/blit11_blob.h
+          cp AuroraOS/include/audio.h build-auroraos/generated/aurora_core_audio.h
 
       - name: Configure native RPG Maker engine for Old 3DS
         working-directory: EasyRPG
