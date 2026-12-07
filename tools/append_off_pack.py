@@ -72,26 +72,55 @@ def is_precompressed_image(name: str) -> bool:
     # pass when the Old 3DS loads maps, faces, characters and menu graphics.
     return Path(name).suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
-def validate_ima_adpcm_wav(stream, name: str) -> None:
-    header = stream.read(96)
+MAX_AUDIO_PCM_BYTES = 8 * 1024 * 1024
+
+def validate_ima_adpcm_wav(stream, name: str, file_size: int) -> None:
+    header = stream.read(256)
     if len(header) < 44 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
         raise SystemExit(f"OFF audio entry is not a RIFF/WAVE file: {name}")
+    riff_size = struct.unpack_from("<I", header, 4)[0]
+    if riff_size != file_size - 8:
+        raise SystemExit(f"OFF audio has an invalid RIFF length: {name}")
     offset = 12
+    fmt = None
+    fact_samples = None
+    data_size = None
+    data_offset = None
     while offset + 8 <= len(header):
         chunk = header[offset:offset + 4]
         chunk_size = struct.unpack_from("<I", header, offset + 4)[0]
         if chunk == b"fmt ":
-            if chunk_size < 16 or offset + 24 > len(header):
+            if chunk_size < 20 or offset + 30 > len(header):
                 break
             codec, channels, sample_rate = struct.unpack_from("<HHI", header, offset + 8)
-            if codec != 0x0011 or channels != 1 or sample_rate != 22050:
-                raise SystemExit(
-                    f"OFF audio has wrong runtime format in {name}: "
-                    f"codec=0x{codec:04x}, channels={channels}, rate={sample_rate}"
-                )
-            return
+            block_align = struct.unpack_from("<H", header, offset + 20)[0]
+            samples_per_block = struct.unpack_from("<H", header, offset + 26)[0]
+            fmt = (codec, channels, sample_rate, block_align, samples_per_block)
+        elif chunk == b"fact":
+            if chunk_size < 4 or offset + 12 > len(header):
+                break
+            fact_samples = struct.unpack_from("<I", header, offset + 8)[0]
+        elif chunk == b"data":
+            data_size = chunk_size
+            data_offset = offset + 8
+            break
         offset += 8 + chunk_size + (chunk_size & 1)
-    raise SystemExit(f"OFF audio is missing a valid fmt chunk: {name}")
+    if not fmt or fact_samples is None or data_size is None or data_offset is None:
+        raise SystemExit(f"OFF audio is missing a valid fmt/fact/data chunk: {name}")
+    codec, channels, sample_rate, block_align, samples_per_block = fmt
+    if codec != 0x0011 or channels != 1 or sample_rate != 22050 or not block_align or not samples_per_block:
+        raise SystemExit(
+            f"OFF audio has wrong runtime format in {name}: "
+            f"codec=0x{codec:04x}, channels={channels}, rate={sample_rate}"
+        )
+    if data_size != file_size - data_offset:
+        raise SystemExit(f"OFF audio has an invalid data length: {name}")
+    decoded_bytes = fact_samples * channels * 2
+    if fact_samples <= 0 or decoded_bytes > MAX_AUDIO_PCM_BYTES:
+        raise SystemExit(
+            f"OFF audio exceeds the 8 MiB Old 3DS playback pool in {name}: "
+            f"{decoded_bytes} decoded bytes"
+        )
 
 
 def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
@@ -254,7 +283,7 @@ def main() -> int:
                     if info.compress_type != zipfile.ZIP_STORED:
                         raise SystemExit(f"audio should be stored in the embedded archive: {info.filename}")
                     with z.open(info, "r") as stream:
-                        validate_ima_adpcm_wav(stream, info.filename)
+                        validate_ima_adpcm_wav(stream, info.filename, info.file_size)
                     audio_count += 1
             if audio_count == 0:
                 raise SystemExit("embedded OFF archive contains no playable Music/Sound files")
