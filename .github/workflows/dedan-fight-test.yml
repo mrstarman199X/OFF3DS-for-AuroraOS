@@ -85,7 +85,11 @@ jobs:
           test -s build-off/OFF-Save-Editor.bin
           app_root="package/SD/Aurora/Apps/C"
           mkdir -p "$app_root/OFF"
-          cp build-off/OFF.bin "$app_root/OFF.bin"
+          # The game runs straight from ROMFS; no first-launch copy or install.
+          mkdir -p build-romfs
+          python3 tools/easyrpg-aurora/stage_romfs.py build-romfs
+          python3 AuroraOS/sdk/romfs.py set build-off/OFF.bin build-romfs -o "$app_root/OFF.bin"
+          python3 AuroraOS/sdk/romfs.py list "$app_root/OFF.bin" | tail -n 1
           cp build-off/OFF-Save-Editor.bin "$app_root/OFF-Save-Editor.bin"
           # The patch manager's Pepper Steak loop is an app-side game-folder
           # asset, so include it even when users merge this ZIP into an
