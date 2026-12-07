@@ -95,7 +95,7 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
 
 def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
-    copied.compress_type = zipfile.ZIP_STORED
+    copied.compress_type = zipfile.ZIP_DEFLATED
     if info:
         copied.external_attr = info.external_attr
         copied.create_system = info.create_system
