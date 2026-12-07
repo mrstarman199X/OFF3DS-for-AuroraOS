@@ -177,7 +177,7 @@ jobs:
               icon = f.read(2056)
               bnr = f.read(32)
           assert icon[:4] == b"AIC1", "embedded Aurora colour icon missing"
-          assert bnr[:4] == b"BNR\\x03", "embedded BNR v3 banner missing"
+          assert bnr[:4] == b"BNR\x03", "embedded BNR v3 banner missing"
           print(f"Verified embedded Aurora icon and BNR v3 banner ({os.path.getsize(p):,} bytes before game data)")
           PY
 
