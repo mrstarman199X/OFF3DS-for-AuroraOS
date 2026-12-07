@@ -3,8 +3,8 @@ name: Build complete OFF game on AuroraOS
 on:
   workflow_dispatch:
     inputs:
-      off_zip_url:
-        description: "Public, temporary download URL for the original OFF.zip source archive"
+      asset_bundle_url:
+        description: "Temporary direct-download URL for a ZIP containing OFF.zip, the supplied animated banner GIF, its jingle WAV, and optionally zacharie-mask.png"
         required: false
         type: string
 
@@ -33,7 +33,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: TeamAuroraOS/AuroraOS
+          ref: 206f28557a631cbb2ee11e8542fc62704755335e
           path: EasyRPG/AuroraOS
+
+      - name: Get BNR Studio banner compiler
+        uses: actions/checkout@v4
+        with:
+          repository: Cracko298/BannerStudio
+          ref: db0ea79d761829c20ce0ca66bfcf5670bd610a03
+          path: BannerStudio
 
       - name: Prepare remote build environment
         shell: bash
@@ -45,21 +53,51 @@ jobs:
           "$DEVKITPRO/devkitARM/bin/arm-none-eabi-g++" --version
           meson --version
 
-      - name: Retrieve the original OFF.zip source archive
+      - name: Retrieve original OFF game and Home Menu assets
         env:
-          OFF_ZIP_URL: ${{ inputs.off_zip_url }}
+          ASSET_BUNDLE_URL: ${{ inputs.asset_bundle_url }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -n "$OFF_ZIP_URL" ]]; then
-            curl --fail --location --retry 3 "$OFF_ZIP_URL" -o "$RUNNER_TEMP/OFF.zip"
+          ASSET_ROOT="$RUNNER_TEMP/off-assets"
+          mkdir -p "$ASSET_ROOT"
+          if [[ -n "$ASSET_BUNDLE_URL" ]]; then
+            curl --fail --location --retry 3 "$ASSET_BUNDLE_URL" -o "$RUNNER_TEMP/off-assets.zip"
+            python3 - "$RUNNER_TEMP/off-assets.zip" "$ASSET_ROOT" <<'PY'
+          import pathlib, sys, zipfile
+          archive, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]).resolve()
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None, "source asset bundle failed CRC validation"
+              for item in z.infolist():
+                  dest = (root / item.filename).resolve()
+                  if not dest.is_relative_to(root):
+                      raise SystemExit(f"unsafe asset path: {item.filename}")
+                  if item.is_dir():
+                      dest.mkdir(parents=True, exist_ok=True)
+                  else:
+                      dest.parent.mkdir(parents=True, exist_ok=True)
+                      with z.open(item) as src, dest.open("wb") as dst:
+                          while chunk := src.read(1024 * 1024):
+                              dst.write(chunk)
+          PY
           elif [[ -f game-data/OFF.zip ]]; then
-            cp game-data/OFF.zip "$RUNNER_TEMP/OFF.zip"
+            cp game-data/OFF.zip "$ASSET_ROOT/OFF.zip"
+            cp game-data/OFF_battle_banner_400x240.gif "$ASSET_ROOT/" 2>/dev/null || true
+            cp game-data/peppersteak_banner_15s.wav "$ASSET_ROOT/" 2>/dev/null || true
+            cp game-data/zacharie-mask.png "$ASSET_ROOT/" 2>/dev/null || true
           else
-            echo "::error::The complete Library OFF.zip must be supplied as a temporary download URL or placed at game-data/OFF.zip. Refusing to build an app without its soundtrack."
+            echo "::error::The ChatGPT Library is private to this session and GitHub Actions cannot read it directly. Supply a temporary direct-download ZIP containing OFF.zip, OFF_battle_banner_400x240.gif and peppersteak_banner_15s.wav."
             exit 1
           fi
-          python3 - "$RUNNER_TEMP/OFF.zip" <<'PY'
+          OFF_SOURCE_ZIP="$(find "$ASSET_ROOT" -type f -name 'OFF.zip' -print -quit)"
+          OFF_BANNER_GIF="$(find "$ASSET_ROOT" -type f -name 'OFF_battle_banner_400x240.gif' -print -quit)"
+          OFF_BANNER_JINGLE="$(find "$ASSET_ROOT" -type f -name 'peppersteak_banner_15s.wav' -print -quit)"
+          OFF_MASK_ICON="$(find "$ASSET_ROOT" -type f -iname 'zacharie-mask.png' -print -quit || true)"
+          [[ -n "$OFF_SOURCE_ZIP" && -n "$OFF_BANNER_GIF" && -n "$OFF_BANNER_JINGLE" ]] || {
+            echo "::error::Asset bundle is missing OFF.zip, OFF_battle_banner_400x240.gif, or peppersteak_banner_15s.wav."
+            exit 1
+          }
+          python3 - "$OFF_SOURCE_ZIP" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
               assert z.testzip() is None, "OFF.zip failed CRC validation"
@@ -67,8 +105,12 @@ jobs:
               assert "OFF.fr/RPG_RT.ldb" in names and "OFF.fr/RPG_RT.lmt" in names
               music = [n for n in names if n.startswith("OFF.fr/Music/") and not n.endswith("/")]
               assert music, "OFF.zip contains no original Music folder"
-              print(f"Validated OFF.zip: {len(names)} entries, {len(music)} music tracks")
+              print(f"Validated OFF.zip: {len(names)} entries, {len(music)} original music tracks")
           PY
+          echo "OFF_SOURCE_ZIP=$OFF_SOURCE_ZIP" >> "$GITHUB_ENV"
+          echo "OFF_BANNER_GIF=$OFF_BANNER_GIF" >> "$GITHUB_ENV"
+          echo "OFF_BANNER_JINGLE=$OFF_BANNER_JINGLE" >> "$GITHUB_ENV"
+          echo "OFF_MASK_ICON=$OFF_MASK_ICON" >> "$GITHUB_ENV"
 
       - name: Build ARM946E-S static dependencies
         working-directory: EasyRPG
@@ -108,11 +150,42 @@ jobs:
           python3 -c "from pathlib import Path; p=Path('build-auroraos/OFF.bin'); d=p.read_bytes(); assert d[:4] == b'AURC'; assert len(d) > 36; print(f'AURC engine package verified: {len(d):,} bytes')"
           arm-none-eabi-size build-auroraos/easyrpg-player.elf
 
+      - name: Build and embed the animated OFF Home Menu banner
+        shell: bash
+        run: |
+          set -euo pipefail
+          ICON_ARGS=()
+          if [[ -n "$OFF_MASK_ICON" ]]; then
+            ICON_ARGS+=(--icon "$OFF_MASK_ICON")
+          fi
+          python3 tools/build_off_banner.py \
+            --gif "$OFF_BANNER_GIF" \
+            --jingle "$OFF_BANNER_JINGLE" \
+            --fallback-icon src/OFF.icon \
+            --banner-studio "$GITHUB_WORKSPACE/BannerStudio" \
+            --output "$RUNNER_TEMP/OFF.bnr" \
+            "${ICON_ARGS[@]}"
+          python3 EasyRPG/AuroraOS/sdk/appbanner.py \
+            EasyRPG/build-auroraos/OFF.bin "$RUNNER_TEMP/OFF.bnr"
+          python3 - <<'PY'
+          import os, struct
+          p = "EasyRPG/build-auroraos/OFF.bin"
+          with open(p, "rb") as f:
+              h = f.read(36)
+              assert h[:4] == b"AURC"
+              f.seek(36 + struct.unpack_from("<I", h, 8)[0])
+              icon = f.read(2056)
+              bnr = f.read(32)
+          assert icon[:4] == b"AIC1", "embedded Aurora colour icon missing"
+          assert bnr[:4] == b"BNR\\x03", "embedded BNR v3 banner missing"
+          print(f"Verified embedded Aurora icon and BNR v3 banner ({os.path.getsize(p):,} bytes before game data)")
+          PY
+
       - name: Embed the complete original French OFF data
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --source-zip "$RUNNER_TEMP/OFF.zip"
+          python3 tools/append_off_pack.py --app EasyRPG/build-auroraos/OFF.bin --source-zip "$OFF_SOURCE_ZIP"
           python3 - <<'PY'
           import os, struct, zipfile
           p = "EasyRPG/build-auroraos/OFF.bin"
