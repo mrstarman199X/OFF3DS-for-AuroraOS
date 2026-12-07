@@ -2,8 +2,10 @@ name: Build animated OFF Home Menu banner
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 20 7 12 *' # one-time banner build
+  push:
+    branches: [ main ]
+    paths:
+      - .github/workflows/build-off-banner.yml
 
 permissions:
   contents: read
