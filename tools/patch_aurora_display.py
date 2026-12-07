@@ -188,7 +188,8 @@ replace_regex_once("src/graphics.cpp",
         if (bottom) {
             if (transition.IsActive() || transition.IsErasedNotActive()) {
                 LocalDraw(dst, min_z, max_z);
-                // Keep transitions on the top display; never duplicate the world.\n                bottom->Fill(Color(0, 0, 0, 255));
+                // Keep transitions on the top display; never duplicate the world.
+                bottom->Fill(Color(0, 0, 0, 255));
                 return;
             }
 
