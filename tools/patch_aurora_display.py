@@ -347,8 +347,8 @@ public:
         SetVisible(true);
         contents->Clear();
         const auto actors = Main_Data::game_party->GetActors();
-        const size_t count = std::min<size_t>(actors.size(), 4);
-        for (size_t i = 0; i < count; ++i) {
+        const std::size_t count = std::min<std::size_t>(actors.size(), 4);
+        for (std::size_t i = 0; i < count; ++i) {
             if (!actors[i]) continue;
             const int y = static_cast<int>(i) * 16;
             DrawActorName(*actors[i], 0, y);
