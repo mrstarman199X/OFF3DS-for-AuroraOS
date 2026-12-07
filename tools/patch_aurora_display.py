@@ -27,11 +27,11 @@ replace_once("src/player.cpp",
     "\tMain_Data::Init();\n\n\tDisplayUi.reset();\n",
     "    Main_Data::Init();\n\n"
     "#if defined(PLAYER_AURORAOS)\n"
-    "    Player::screen_width = 416;\n"
+    "    Player::screen_width = 400;\n"
     "    Player::screen_height = 240;\n"
-    "    Player::menu_offset_x = 48;\n"
+    "    Player::menu_offset_x = 40;\n"
     "    Player::menu_offset_y = 0;\n"
-    "    Player::message_box_offset_x = 48;\n"
+    "    Player::message_box_offset_x = 40;\n"
     "#endif\n\n"
     "    DisplayUi.reset();\n")
 
@@ -217,4 +217,4 @@ replace_regex_once("src/graphics.cpp",
     LocalDraw(dst, min_z, max_z);
 }""")
 
-print("Applied full-width 416x240 viewport, proper two-screen composition, native-size touch UI, and faster framebuffer conversion.")
+print("Applied native 400x240 viewport, proper two-screen composition, native-size touch UI, and faster framebuffer conversion.")
