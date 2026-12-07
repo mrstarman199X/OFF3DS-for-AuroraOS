@@ -67,6 +67,11 @@ def transcode_wav_to_adpcm(source, destination) -> bool:
 def is_audio_mp3(name: str) -> bool:
     return name.startswith("OFF.fr/Music/") and name.lower().endswith(".mp3")
 
+def is_precompressed_image(name: str) -> bool:
+    # PNG assets are already compressed. Avoid an unnecessary second DEFLATE
+    # pass when the Old 3DS loads maps, faces, characters and menu graphics.
+    return Path(name).suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
 
 def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
@@ -93,7 +98,7 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
 
 def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
     copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
-    copied.compress_type = zipfile.ZIP_DEFLATED
+    copied.compress_type = (zipfile.ZIP_STORED if is_precompressed_image(name) else zipfile.ZIP_DEFLATED)
     if info:
         copied.external_attr = info.external_attr
         copied.create_system = info.create_system
