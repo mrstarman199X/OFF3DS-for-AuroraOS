@@ -24,7 +24,7 @@ def replace_regex_once(path: str, pattern: str, replacement: str) -> None:
 # The game canvas is 416x240 (16:9). The physical top display is 400x240.
 # Player offsets keep the original 320px-wide menus/dialogue centered.
 replace_once("src/player.cpp",
-    "    Main_Data::Init();\n\n    DisplayUi.reset();\n",
+    "\tMain_Data::Init();\n\n\tDisplayUi.reset();\n",
     "    Main_Data::Init();\n\n"
     "#if defined(PLAYER_AURORAOS)\n"
     "    Player::screen_width = 416;\n"
