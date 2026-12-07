@@ -40,7 +40,7 @@ def main() -> int:
             gif.seek(i)
             frame = gif.convert("RGBA")
             frame = ImageOps.pad(
-                frame, (240, 144), method=Image.Resampling.LANCZOS,
+                frame, (220, 132), method=Image.Resampling.LANCZOS,
                 color=(0, 0, 0, 0), centering=(0.5, 0.5)
             )
             path = work / f"frame_{i:02d}.png"
