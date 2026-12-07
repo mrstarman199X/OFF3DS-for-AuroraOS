@@ -172,6 +172,7 @@ jobs:
           OFF_BANNER_JINGLE="$(find "$ASSET_ROOT" -type f -name 'peppersteak_banner_15s.wav' -print -quit)"
           OFF_MASK_ICON="$(find "$ASSET_ROOT" -type f -iname 'zacharie-mask.png' -print -quit)"
           if [[ -z "$OFF_MASK_ICON" ]]; then
+            python3 -m pip install --disable-pip-version-check --quiet Pillow
             python3 - "$OFF_SOURCE_ZIP" "$ASSET_ROOT/zacharie-mask.png" <<'PY'
           import io, pathlib, sys, zipfile
           from PIL import Image
