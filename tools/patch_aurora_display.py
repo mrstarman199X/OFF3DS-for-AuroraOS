@@ -132,6 +132,16 @@ replace_once("src/platform/auroraos/ui.h",
     "    BitmapRef overlay_surface;\n")
 
 replace_once("src/platform/auroraos/ui.cpp",
+    "/* AuroraOS native UI backend for EasyRPG Player. */\n"
+    "/* The SDK owns both screen buffers; this backend copies the composed Player\n"
+    " * frame into the top-screen BGR framebuffer and leaves the bottom screen for\n"
+    " * touch input / future message-window presentation.\n"
+    " */\n",
+    "/* AuroraOS dual-screen UI backend: world/art on top, native-size windows on\n"
+    " * the touch screen. Original game assets and event data remain unchanged.\n"
+    " */\n")
+
+replace_once("src/platform/auroraos/ui.cpp",
     '#include "bitmap.h"\n',
     '#include <array>\n#include "bitmap.h"\n#include "graphics.h"\n#include "transition.h"\n')
 
