@@ -104,6 +104,14 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
     const int src_h = main_surface->GetHeight();
     const int src_pitch = main_surface->pitch();
     const int bottom_pitch = bottom_surface_->pitch();
+    // Bitmap::ChooseFormat may select a channel layout different from the
+    // requested B8G8R8A8 format. Read the actual component byte offsets.
+    const auto& src_format = main_surface->format;
+    const auto& bottom_format = bottom_surface_->format;
+    if (src_format.bytes != 4 || bottom_format.bytes != 4 ||
+        src_format.r.bits != 8 || src_format.g.bits != 8 || src_format.b.bits != 8 ||
+        bottom_format.r.bits != 8 || bottom_format.g.bits != 8 || bottom_format.b.bits != 8)
+        return;
     const auto* src = static_cast<const uint8_t*>(main_surface->pixels());
     const auto* bottom_src = static_cast<const uint8_t*>(bottom_surface_->pixels());
     uint8_t* top = gfx_framebuffer(SCREEN_TOP);
@@ -129,7 +137,9 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
         uint8_t* out = top + (x * screen_h + screen_h - 1) * 3;
         for (int y = 0; y < screen_h; ++y) {
             const uint8_t* p = column + top_y_map_[y] * src_pitch;
-            out[0] = p[0]; out[1] = p[1]; out[2] = p[2];
+            out[0] = p[src_format.b.byte];
+            out[1] = p[src_format.g.byte];
+            out[2] = p[src_format.r.byte];
             out -= 3;
         }
     }
@@ -139,7 +149,9 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
         uint8_t* out = bottom + (x * screen_h + screen_h - 1) * 3;
         for (int y = 0; y < screen_h; ++y) {
             const uint8_t* p = column + y * bottom_pitch;
-            out[0] = p[0]; out[1] = p[1]; out[2] = p[2];
+            out[0] = p[bottom_format.b.byte];
+            out[1] = p[bottom_format.g.byte];
+            out[2] = p[bottom_format.r.byte];
             out -= 3;
         }
     }
@@ -278,7 +290,16 @@ replace_once("src/bitmap.cpp",
     "void Bitmap::BlitFast(int x, int y, Bitmap const & src, Rect const & src_rect, Opacity const & opacity) {\n"
     "\tif (opacity.IsTransparent()) return;\n"
     "\n"
-    "\tif (&src != this && format.code_alpha() == src.format.code_alpha() && bpp() > 0) {\n"
+    "\t// Raw copies are safe only for fully opaque operations and exactly
+\t// matching channel masks. code_alpha() alone omits component bit widths
+\t// and can misclassify different pixel layouts as compatible.
+\tif (&src != this && opacity.IsOpaque() &&
+\t\tformat.bits == src.format.bits && format.bytes == src.format.bytes &&
+\t\tformat.r.mask == src.format.r.mask &&
+\t\tformat.g.mask == src.format.g.mask &&
+\t\tformat.b.mask == src.format.b.mask &&
+\t\tformat.a.mask == src.format.a.mask &&
+\t\tformat.alpha_type == src.format.alpha_type && bpp() > 0) {\n"
     "\t\tint sx = src_rect.x, sy = src_rect.y;\n"
     "\t\tint dx = x, dy = y;\n"
     "\t\tint w = src_rect.width, h = src_rect.height;\n"
