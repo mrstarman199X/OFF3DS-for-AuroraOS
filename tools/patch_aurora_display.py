@@ -487,6 +487,14 @@ replace_once("src/tilemap_layer.cpp",
     "\tfor (int y = 0; y < height; ++y) {\n"
     "\t\tfor (int x = 0; x < width; ++x) {\n");
 
+# The bottom surface has an RGBA format and the framebuffer copies RGB
+# while treating black as the background. Clearing to transparent black gives
+# the same visible result as filling opaque black before alpha compositing,
+# without invoking Pixman's full-surface solid-fill operation.
+replace_once("src/graphics.cpp",
+    "            bottom->Fill(Color(0, 0, 0, 255));",
+    "            bottom->Clear();");
+
 # TilemapLayer::Draw runs once per z sublayer. Hoist map-Y wrapping and the
 # row index out of the inner loop, and increment X/destination coordinates
 # rather than recalculating them for every tile. Draw order, animation selection,
