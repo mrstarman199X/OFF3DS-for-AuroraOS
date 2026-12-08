@@ -23,11 +23,16 @@ def main():
     ap.add_argument("--banner-studio",required=True,type=Path)
     ap.add_argument("--animation",required=True,type=Path)
     ap.add_argument("--jingle",required=True,type=Path)
+    ap.add_argument("--icon",type=Path,help="use the exact supplied 48x48 Zacharie icon PNG")
     ap.add_argument("--output",required=True,type=Path)
     a=ap.parse_args()
-    faces=Image.open(io.BytesIO(face_set(a.app))).convert("RGBA")
-    if faces.size != (192,192): raise SystemExit(f"Unexpected OFF FaceSet dimensions: {faces.size}")
-    icon=faces.crop((144,48,192,96))
+    if a.icon:
+        icon=Image.open(a.icon).convert("RGBA")
+        if icon.size != (48,48): raise SystemExit(f"Expected 48x48 supplied Zacharie icon, got {icon.size}")
+    else:
+        faces=Image.open(io.BytesIO(face_set(a.app))).convert("RGBA")
+        if faces.size != (192,192): raise SystemExit(f"Unexpected OFF FaceSet dimensions: {faces.size}")
+        icon=faces.crop((144,48,192,96))
     sys.path.insert(0,str(a.banner_studio.resolve()))
     from bnrkit import project,container
     with tempfile.TemporaryDirectory(prefix="off-bnr-") as td:
