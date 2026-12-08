@@ -319,7 +319,7 @@ replace_once("src/tilemap_layer.cpp",
 # opaque background resources, and an empty transparent bitmap for missing
 # sprite/overlay resources. Never draw the generic checkerboard substitute.
 replace_regex_once("src/cache.cpp",
-    r"template<Material::Type T>\\s*BitmapRef DrawCheckerboard\\(\\)\\s*\\{.*?\\n\\t\\}",
+    r"template<Material::Type T>\s*BitmapRef DrawCheckerboard\(\)\s*\{.*?\n\t\}",
     r"""template<Material::Type T>
     BitmapRef DrawCheckerboard() {
         static_assert(Material::REND < T && T < Material::END, "Invalid material.");
