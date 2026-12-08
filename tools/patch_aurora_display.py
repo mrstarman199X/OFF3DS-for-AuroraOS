@@ -392,6 +392,33 @@ replace_once("src/tilemap_layer.cpp",
     "\tint tiles_x = (Player::screen_width + TILE_SIZE - 1) / TILE_SIZE;\n"
     "\tint tiles_y = (Player::screen_height + TILE_SIZE - 1) / TILE_SIZE;\n");
 
+# TilemapLayer::Draw runs once per z sublayer. Hoist map-Y wrapping and the
+# row index out of the inner loop, and increment X/destination coordinates
+# rather than recalculating them for every tile. Draw order, animation selection,
+# bounds checks, and tile content remain unchanged.
+replace_regex_once("src/tilemap_layer.cpp",
+    r"for \(int y = 0; y < tiles_y; y\+\+\) \{\s+for \(int x = 0; x < tiles_x; x\+\+\) \{\s+// Get the real maps tile coordinates\s+int map_x = div_ox \+ x;\s+int map_y = div_oy \+ y;\s+if \(loop_h\) map_x = mod\(map_x, width\);\s+if \(loop_v\) map_y = mod\(map_y, height\);\s+bool out_of_bounds =\s+map_x < 0 \|\| map_x >= width \|\|\s+map_y < 0 \|\| map_y >= height;\s+if \(out_of_bounds\) \{\s+continue;\s+\}\s+int map_draw_x = x \* TILE_SIZE - mod_ox;\s+int map_draw_y = y \* TILE_SIZE - mod_oy;\s+// Get the tile data\s+TileData &tile = GetDataCache\(map_x, map_y\);",
+    r"""for (int y = 0; y < tiles_y; ++y) {
+        int map_y = div_oy + y;
+        if (loop_v && height > 0) map_y = mod(map_y, height);
+        const bool row_out_of_bounds = map_y < 0 || map_y >= height;
+        const int map_row_offset = row_out_of_bounds ? 0 : map_y * width;
+        const int first_map_x = (loop_h && width > 0) ? mod(div_ox, width) : div_ox;
+        const int map_draw_y = y * TILE_SIZE - mod_oy;
+
+        for (int x = 0, map_x = first_map_x, map_draw_x = -mod_ox;
+             x < tiles_x;
+             ++x,
+             map_x = (loop_h && width > 0)
+                 ? (map_x + 1 == width ? 0 : map_x + 1)
+                 : map_x + 1,
+             map_draw_x += TILE_SIZE) {
+            if (row_out_of_bounds || map_x < 0 || map_x >= width) {
+                continue;
+            }
+
+            TileData &tile = data_cache_vec[map_row_offset + map_x];""");
+
 # Missing graphics are not development placeholders. OFF intentionally uses
 # empty/black backgrounds in some scenes: use a solid black bitmap for missing
 # opaque background resources, and an empty transparent bitmap for missing
