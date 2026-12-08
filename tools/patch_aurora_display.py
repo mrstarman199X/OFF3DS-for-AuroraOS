@@ -476,6 +476,17 @@ replace_once("src/tilemap_layer.cpp",
     "\tint tiles_x = (Player::screen_width + TILE_SIZE - 1) / TILE_SIZE;\n"
     "\tint tiles_y = (Player::screen_height + TILE_SIZE - 1) / TILE_SIZE;\n");
 
+# Build the map tile-data cache in the same row-major order used by both
+# the source map data and the frame renderer. This keeps initialization and
+# full cache rebuilds sequential in memory instead of walking columns.
+replace_once("src/tilemap_layer.cpp",
+    "\tdata_cache_vec.resize(width * height);\n"
+    "\tfor (int x = 0; x < width; x++) {\n"
+    "\t\tfor (int y = 0; y < height; y++) {\n",
+    "\tdata_cache_vec.resize(width * height);\n"
+    "\tfor (int y = 0; y < height; ++y) {\n"
+    "\t\tfor (int x = 0; x < width; ++x) {\n");
+
 # TilemapLayer::Draw runs once per z sublayer. Hoist map-Y wrapping and the
 # row index out of the inner loop, and increment X/destination coordinates
 # rather than recalculating them for every tile. Draw order, animation selection,
