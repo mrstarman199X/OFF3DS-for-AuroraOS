@@ -62,7 +62,7 @@ replace_once("src/platform/auroraos/ui.h",
     "private:\n"
     "    BitmapRef bottom_surface_;\n"
     "    std::array<uint32_t, 400> top_x_map_{};\n"
-    "    std::array<uint32_t, 240> top_y_map_{};\n"
+    "    std::array<uint32_t, 240> top_y_offset_{};\n"
     "    int map_src_w_ = 0;\n"
     "    int map_src_h_ = 0;\n"
     "    bool touch_enabled_ = true;\n"
@@ -131,7 +131,7 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
         for (int x = 0; x < top_w; ++x)
             top_x_map_[x] = static_cast<uint32_t>((x * src_w) / top_w);
         for (int y = 0; y < screen_h; ++y)
-            top_y_map_[y] = static_cast<uint32_t>((y * src_h) / screen_h);
+            top_y_offset_[y] = static_cast<uint32_t>((y * src_h) / screen_h) * static_cast<uint32_t>(src_pitch);
         map_src_w_ = src_w;
         map_src_h_ = src_h;
     }
@@ -142,7 +142,7 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
         const uint8_t* column = src + top_x_map_[x] * 4u;
         uint8_t* out = top + (x * screen_h + screen_h - 1) * 3;
         for (int y = 0; y < screen_h; ++y) {
-            const uint8_t* p = column + top_y_map_[y] * src_pitch;
+            const uint8_t* p = src + top_y_offset_[y] + top_x_map_[x] * 4u;
             out[0] = p[src_format.b.byte];
             out[1] = p[src_format.g.byte];
             out[2] = p[src_format.r.byte];
@@ -151,14 +151,14 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
     }
 
     for (int x = 0; x < SCREEN_BOTTOM_WIDTH; ++x) {
-        const uint8_t* column = bottom_src + x * 4u;
+        const uint8_t* p = bottom_src + x * 4u;
         uint8_t* out = bottom + (x * screen_h + screen_h - 1) * 3;
         for (int y = 0; y < screen_h; ++y) {
-            const uint8_t* p = column + y * bottom_pitch;
             out[0] = p[bottom_format.b.byte];
             out[1] = p[bottom_format.g.byte];
             out[2] = p[bottom_format.r.byte];
             out -= 3;
+            p += bottom_pitch;
         }
     }
     gfx_mark(SCREEN_TOP);
