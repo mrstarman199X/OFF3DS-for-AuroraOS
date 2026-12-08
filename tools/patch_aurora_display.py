@@ -307,6 +307,13 @@ replace_regex_once("src/graphics.cpp",
     LocalDraw(dst, min_z, max_z);
 }""")
 
+# The lower-screen overlay surface is transparent and recreated from scratch
+# every frame. Clear's zero-fill is exactly transparent black and avoids the
+# general Pixman solid-fill path for the full 416x240 surface.
+replace_once("src/graphics.cpp",
+    "            aurora_ui_surface->Fill(Color(0, 0, 0, 0));",
+    "            aurora_ui_surface->Clear();");
+
 # Opaque tile blits dominate the software map renderer. Pixman's generic
 # composite path has significant per-call overhead on ARM946E-S. When source
 # and destination formats match, copy the clipped rows directly; retain Pixman
