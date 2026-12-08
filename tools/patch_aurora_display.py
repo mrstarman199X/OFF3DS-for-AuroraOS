@@ -42,6 +42,25 @@ replace_once("src/baseui.h",
     "\tBitmapRef& GetDisplaySurface();\n"
     "\tvirtual BitmapRef GetBottomSurface() const { return BitmapRef(); }\n")
 
+# Remember the one legacy image path that intentionally keeps RGB values
+# un-premultiplied in transparent pixels; binary-alpha OVER is not valid there.
+replace_once("src/bitmap.h",
+    "\tImageOpacity image_opacity = ImageOpacity::Alpha_8Bit;\n",
+    "\tImageOpacity image_opacity = ImageOpacity::Alpha_8Bit;\n"
+    "\tbool system_bg_preserve_color = false;\n");
+replace_once("src/bitmap.cpp",
+    "void Bitmap::ConvertImage(int& width, int& height, void*& pixels, bool transparent, uint32_t flags) {\n"
+    "\tconst DynamicFormat& img_format = transparent ? image_format : opaque_image_format;",
+    "void Bitmap::ConvertImage(int& width, int& height, void*& pixels, bool transparent, uint32_t flags) {\n"
+    "\tsystem_bg_preserve_color = (flags & Flag_SystemBgPreserveColor) != 0;\n"
+    "\tconst DynamicFormat& img_format = transparent ? image_format : opaque_image_format;");
+replace_once("src/bitmap.cpp",
+    "Bitmap::Bitmap(Bitmap const& source, Rect const& src_rect, bool transparent) {\n"
+    "\tformat = (transparent ? pixel_format : opaque_pixel_format);",
+    "Bitmap::Bitmap(Bitmap const& source, Rect const& src_rect, bool transparent) {\n"
+    "\tsystem_bg_preserve_color = source.system_bg_preserve_color;\n"
+    "\tformat = (transparent ? pixel_format : opaque_pixel_format);");
+
 # Expose the selected bitmap channel layout via a read-only accessor.
 replace_once("src/bitmap.h",
     "public:\n",
@@ -408,7 +427,8 @@ replace_once("src/bitmap.cpp",
     "\t}\n\n"
     "\tif (&src != this &&\n"
     "\t\t(blend_mode == BlendMode::Default || blend_mode == BlendMode::Normal) &&\n"
-    "\t\topacity.IsOpaque() && src.GetTransparent() &&\n"
+    "\t\topacity.IsOpaque() && !src.system_bg_preserve_color &&\n"
+    "\t\tsrc.GetTransparent() &&\n"
     "\t\tsrc.GetImageOpacity() == ImageOpacity::Alpha_1Bit &&\n"
     "\t\tformat.bits == 32 && src.format.bits == 32 &&\n"
     "\t\tformat.bytes == 4 && src.format.bytes == 4 &&\n"
