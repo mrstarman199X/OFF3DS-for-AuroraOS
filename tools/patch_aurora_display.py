@@ -384,6 +384,63 @@ replace_once("src/bitmap.cpp",
     "\t}\n\n"
     "\tauto mask = CreateMask(opacity, src_rect);");
 
+# Binary-alpha sprite images do not need general Pixman blending: in
+# premultiplied-alpha OVER, alpha 0 keeps the destination and alpha 255 copies
+# the source. Preserve Pixman for fractional alpha, masks, and other blend modes.
+replace_once("src/bitmap.cpp",
+    "\tif (&src != this && blend_mode == BlendMode::Default && opacity.IsOpaque() &&\n"
+    "\t\tsrc.GetImageOpacity() == ImageOpacity::Opaque) {\n"
+    "\t\tBlitFast(x, y, src, src_rect, opacity);\n"
+    "\t\treturn;\n"
+    "\t}\n\n"
+    "\tauto mask = CreateMask(opacity, src_rect);",
+    "\tif (&src != this && blend_mode == BlendMode::Default && opacity.IsOpaque() &&\n"
+    "\t\tsrc.GetImageOpacity() == ImageOpacity::Opaque) {\n"
+    "\t\tBlitFast(x, y, src, src_rect, opacity);\n"
+    "\t\treturn;\n"
+    "\t}\n\n"
+    "\tif (&src != this &&\n"
+    "\t\t(blend_mode == BlendMode::Default || blend_mode == BlendMode::Normal) &&\n"
+    "\t\topacity.IsOpaque() && src.GetTransparent() &&\n"
+    "\t\tsrc.GetImageOpacity() == ImageOpacity::Alpha_1Bit &&\n"
+    "\t\tformat.bits == 32 && src.format.bits == 32 &&\n"
+    "\t\tformat.bytes == 4 && src.format.bytes == 4 &&\n"
+    "\t\tformat.r.mask == src.format.r.mask &&\n"
+    "\t\tformat.g.mask == src.format.g.mask &&\n"
+    "\t\tformat.b.mask == src.format.b.mask &&\n"
+    "\t\tformat.a.mask == src.format.a.mask &&\n"
+    "\t\tformat.alpha_type == src.format.alpha_type) {\n"
+    "\t\tint sx = src_rect.x, sy = src_rect.y;\n"
+    "\t\tint dx = x, dy = y;\n"
+    "\t\tint w = src_rect.width, h = src_rect.height;\n"
+    "\t\tif (sx < 0) { int n = -sx; sx = 0; dx += n; w -= n; }\n"
+    "\t\tif (sy < 0) { int n = -sy; sy = 0; dy += n; h -= n; }\n"
+    "\t\tif (dx < 0) { int n = -dx; dx = 0; sx += n; w -= n; }\n"
+    "\t\tif (dy < 0) { int n = -dy; dy = 0; sy += n; h -= n; }\n"
+    "\t\tw = std::min(w, std::min(src.width() - sx, width() - dx));\n"
+    "\t\th = std::min(h, std::min(src.height() - sy, height() - dy));\n"
+    "\t\tif (w <= 0 || h <= 0) return;\n"
+    "\t\tconst uint32_t alpha_mask = src.format.rgba_to_uint32_t(0, 0, 0, 0xFF);\n"
+    "\t\tconst auto* source = reinterpret_cast<const uint32_t*>(\n"
+    "\t\t\tstatic_cast<const uint8_t*>(src.pixels()) +\n"
+    "\t\t\tstatic_cast<size_t>(sy) * src.pitch() + static_cast<size_t>(sx) * 4u);\n"
+    "\t\tauto* target = reinterpret_cast<uint32_t*>(\n"
+    "\t\t\tstatic_cast<uint8_t*>(pixels()) +\n"
+    "\t\t\tstatic_cast<size_t>(dy) * pitch() + static_cast<size_t>(dx) * 4u);\n"
+    "\t\tconst int source_stride = src.pitch() / 4;\n"
+    "\t\tconst int target_stride = pitch() / 4;\n"
+    "\t\tfor (int row = 0; row < h; ++row) {\n"
+    "\t\t\tfor (int col = 0; col < w; ++col) {\n"
+    "\t\t\t\tconst uint32_t pixel = source[col];\n"
+    "\t\t\t\tif ((pixel & alpha_mask) != 0) target[col] = pixel;\n"
+    "\t\t\t}\n"
+    "\t\t\tsource += source_stride;\n"
+    "\t\t\ttarget += target_stride;\n"
+    "\t\t}\n"
+    "\t\treturn;\n"
+    "\t}\n\n"
+    "\tauto mask = CreateMask(opacity, src_rect);");
+
 # TilemapLayer::Draw runs several times per frame. Avoid two soft-float ceil()
 # calls on ARM946E-S; integer ceiling division is exact for positive dimensions.
 replace_once("src/tilemap_layer.cpp",
