@@ -51,33 +51,33 @@ def is_audio_wav(name: str) -> bool:
             and name.lower().endswith(".wav"))
 
 
-def downmix_wav(source, destination) -> bool:
-    """Stereo PCM is mixed to mono by AuroraOS anyway; store that result once."""
-    try:
-        with wave.open(source, "rb") as inp:
-            if inp.getnchannels() != 2 or inp.getsampwidth() != 2:
-                return False
-            with wave.open(destination, "wb") as out:
-                out.setnchannels(1)
-                out.setsampwidth(2)
-                out.setframerate(inp.getframerate())
-                out.setcomptype("NONE", "not compressed")
-                while True:
-                    raw = inp.readframes(8192)
-                    if not raw:
-                        break
-                    samples = array("h")
-                    samples.frombytes(raw)
-                    mono = array("h", (
-                        (samples[i] + samples[i + 1]) // 2
-                        for i in range(0, len(samples) - 1, 2)
-                    ))
-                    if sys.byteorder != "little":
-                        mono.byteswap()
-                    out.writeframesraw(mono.tobytes())
-        return True
-    except (EOFError, OSError, wave.Error, ValueError):
-        return False
+def encode_ima_wav(name: str, opener, dst: zipfile.ZipFile, info=None) -> None:
+    """Store game audio as mono 22.05 kHz IMA-ADPCM WAV.
+
+    The AuroraOS runtime's bundled dr_wav decoder supports IMA ADPCM. Keeping
+    the original sample rate while using 4-bit ADPCM cuts large PCM music files
+    substantially without dropping tracks or shortening them.
+    """
+    copied = zipfile.ZipInfo(name, info.date_time if info else (1980, 1, 1, 0, 0, 0))
+    copied.compress_type = zipfile.ZIP_DEFLATED
+    if info:
+        copied.external_attr = info.external_attr
+        copied.create_system = info.create_system
+    with tempfile.TemporaryDirectory(prefix="off-ima-") as td:
+        wav_path = Path(td) / "converted-ima.wav"
+        with opener() as source:
+            audio = source.read()
+        result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
+             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav",
+             str(wav_path)],
+            input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+        )
+        if result.returncode != 0 or not wav_path.is_file():
+            raise SystemExit("Could not encode OFF audio as IMA ADPCM WAV: " +
+                             result.stderr.decode("utf-8", "replace"))
+        with wav_path.open("rb") as source, dst.open(copied, "w") as target:
+            shutil.copyfileobj(source, target, length=1024 * 1024)
 
 
 def is_audio_mp3(name: str) -> bool:
@@ -96,7 +96,7 @@ def write_mp3_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
             audio = source.read()
         result = subprocess.run(
             ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", "pipe:0",
-             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le",
+             "-vn", "-ac", "1", "-ar", "22050", "-c:a", "adpcm_ima_wav",
              str(wav_path)],
             input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
@@ -117,14 +117,8 @@ def write_entry(dst: zipfile.ZipFile, name: str, opener, info=None) -> bool:
         copied.flag_bits = info.flag_bits
 
     if is_audio_wav(name):
-        with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as tmp:
-            with opener() as source:
-                converted = downmix_wav(source, tmp)
-            if converted:
-                tmp.seek(0)
-                with dst.open(copied, "w") as target:
-                    shutil.copyfileobj(tmp, target, length=1024 * 1024)
-                return True
+        encode_ima_wav(name, opener, dst, info)
+        return True
 
     with opener() as source, dst.open(copied, "w") as target:
         shutil.copyfileobj(source, target, length=1024 * 1024)
