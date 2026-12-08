@@ -139,10 +139,10 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
     // Both displays are fully covered. Precomputed coordinates avoid divisions
     // in the inner loops, and column traversal follows Aurora's framebuffer layout.
     for (int x = 0; x < top_w; ++x) {
-        const uint8_t* column = src + top_x_map_[x] * 4u;
+        const uint32_t sx_offset = top_x_map_[x] * 4u;
         uint8_t* out = top + (x * screen_h + screen_h - 1) * 3;
         for (int y = 0; y < screen_h; ++y) {
-            const uint8_t* p = src + top_y_offset_[y] + top_x_map_[x] * 4u;
+            const uint8_t* p = src + top_y_offset_[y] + sx_offset;
             out[0] = p[src_format.b.byte];
             out[1] = p[src_format.g.byte];
             out[2] = p[src_format.r.byte];
