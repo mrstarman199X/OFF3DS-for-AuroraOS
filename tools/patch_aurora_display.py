@@ -46,7 +46,7 @@ replace_once("src/baseui.h",
 replace_once("src/bitmap.h",
     "public:\n",
     "public:\n"
-    "\\tconst DynamicFormat& GetPixelFormat() const { return format; }\\n")
+    "\tconst DynamicFormat& GetPixelFormat() const { return format; }\n")
 
 replace_once("src/platform/auroraos/ui.h",
     "#include <memory>\n",
