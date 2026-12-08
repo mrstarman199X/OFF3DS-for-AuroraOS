@@ -136,29 +136,60 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
         map_src_h_ = src_h;
     }
 
-    // Both displays are fully covered. Precomputed coordinates avoid divisions
-    // in the inner loops, and column traversal follows Aurora's framebuffer layout.
-    for (int x = 0; x < top_w; ++x) {
-        const uint32_t sx_offset = top_x_map_[x] * 4u;
-        uint8_t* out = top + (x * screen_h + screen_h - 1) * 3;
-        for (int y = 0; y < screen_h; ++y) {
-            const uint8_t* p = src + top_y_offset_[y] + sx_offset;
-            out[0] = p[src_format.b.byte];
-            out[1] = p[src_format.g.byte];
-            out[2] = p[src_format.r.byte];
-            out -= 3;
+    // Transpose small tiles while converting. The game bitmap is row-major,
+    // but Aurora's 3DS framebuffer is column-major. A direct per-column walk
+    // causes a cache miss on nearly every source pixel; 8x8 tiles make source
+    // reads contiguous and destination writes contiguous without extra full-frame
+    // buffers or per-pixel division.
+    constexpr int tile_size = 8;
+    uint8_t tile[tile_size][tile_size][3];
+    for (int y0 = 0; y0 < screen_h; y0 += tile_size) {
+        const int th = std::min(tile_size, screen_h - y0);
+        for (int x0 = 0; x0 < top_w; x0 += tile_size) {
+            const int tw = std::min(tile_size, top_w - x0);
+            for (int ty = 0; ty < th; ++ty) {
+                const uint8_t* row = src + top_y_offset_[y0 + ty];
+                for (int tx = 0; tx < tw; ++tx) {
+                    const uint8_t* p = row + top_x_map_[x0 + tx] * 4u;
+                    tile[ty][tx][0] = p[src_format.b.byte];
+                    tile[ty][tx][1] = p[src_format.g.byte];
+                    tile[ty][tx][2] = p[src_format.r.byte];
+                }
+            }
+            for (int tx = 0; tx < tw; ++tx) {
+                uint8_t* out = top + ((x0 + tx) * screen_h + screen_h - 1 - y0) * 3;
+                for (int ty = 0; ty < th; ++ty) {
+                    out[0] = tile[ty][tx][0];
+                    out[1] = tile[ty][tx][1];
+                    out[2] = tile[ty][tx][2];
+                    out -= 3;
+                }
+            }
         }
     }
 
-    for (int x = 0; x < SCREEN_BOTTOM_WIDTH; ++x) {
-        const uint8_t* p = bottom_src + x * 4u;
-        uint8_t* out = bottom + (x * screen_h + screen_h - 1) * 3;
-        for (int y = 0; y < screen_h; ++y) {
-            out[0] = p[bottom_format.b.byte];
-            out[1] = p[bottom_format.g.byte];
-            out[2] = p[bottom_format.r.byte];
-            out -= 3;
-            p += bottom_pitch;
+    for (int y0 = 0; y0 < screen_h; y0 += tile_size) {
+        const int th = std::min(tile_size, screen_h - y0);
+        for (int x0 = 0; x0 < SCREEN_BOTTOM_WIDTH; x0 += tile_size) {
+            const int tw = std::min(tile_size, SCREEN_BOTTOM_WIDTH - x0);
+            for (int ty = 0; ty < th; ++ty) {
+                const uint8_t* row = bottom_src + (y0 + ty) * bottom_pitch + x0 * 4;
+                for (int tx = 0; tx < tw; ++tx) {
+                    const uint8_t* p = row + tx * 4;
+                    tile[ty][tx][0] = p[bottom_format.b.byte];
+                    tile[ty][tx][1] = p[bottom_format.g.byte];
+                    tile[ty][tx][2] = p[bottom_format.r.byte];
+                }
+            }
+            for (int tx = 0; tx < tw; ++tx) {
+                uint8_t* out = bottom + ((x0 + tx) * screen_h + screen_h - 1 - y0) * 3;
+                for (int ty = 0; ty < th; ++ty) {
+                    out[0] = tile[ty][tx][0];
+                    out[1] = tile[ty][tx][1];
+                    out[2] = tile[ty][tx][2];
+                    out -= 3;
+                }
+            }
         }
     }
     gfx_mark(SCREEN_TOP);
