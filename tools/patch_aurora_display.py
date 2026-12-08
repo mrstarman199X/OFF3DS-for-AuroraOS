@@ -42,6 +42,12 @@ replace_once("src/baseui.h",
     "\tBitmapRef& GetDisplaySurface();\n"
     "\tvirtual BitmapRef GetBottomSurface() const { return BitmapRef(); }\n")
 
+# Expose the selected bitmap channel layout via a read-only accessor.
+replace_once("src/bitmap.h",
+    "public:\\n",
+    "public:\\n"
+    "\\tconst DynamicFormat& GetPixelFormat() const { return format; }\\n")
+
 replace_once("src/platform/auroraos/ui.h",
     "#include <memory>\n",
     "#include <array>\n#include <cstdint>\n#include <memory>\n")
@@ -106,8 +112,8 @@ replace_regex_once("src/platform/auroraos/ui.cpp",
     const int bottom_pitch = bottom_surface_->pitch();
     // Bitmap::ChooseFormat may select a channel layout different from the
     // requested B8G8R8A8 format. Read the actual component byte offsets.
-    const auto& src_format = main_surface->format;
-    const auto& bottom_format = bottom_surface_->format;
+    const auto& src_format = main_surface->GetPixelFormat();
+    const auto& bottom_format = bottom_surface_->GetPixelFormat();
     if (src_format.bytes != 4 || bottom_format.bytes != 4 ||
         src_format.r.bits != 8 || src_format.g.bits != 8 || src_format.b.bits != 8 ||
         bottom_format.r.bits != 8 || bottom_format.g.bits != 8 || bottom_format.b.bits != 8)
