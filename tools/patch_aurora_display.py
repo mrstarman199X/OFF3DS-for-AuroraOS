@@ -44,8 +44,8 @@ replace_once("src/baseui.h",
 
 # Expose the selected bitmap channel layout via a read-only accessor.
 replace_once("src/bitmap.h",
-    "public:\\n",
-    "public:\\n"
+    "public:\n",
+    "public:\n"
     "\\tconst DynamicFormat& GetPixelFormat() const { return format; }\\n")
 
 replace_once("src/platform/auroraos/ui.h",
