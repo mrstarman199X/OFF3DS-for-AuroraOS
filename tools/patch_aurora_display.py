@@ -258,4 +258,52 @@ replace_regex_once("src/graphics.cpp",
     LocalDraw(dst, min_z, max_z);
 }""")
 
+# Opaque tile blits dominate the software map renderer. Pixman's generic
+# composite path has significant per-call overhead on ARM946E-S. When source
+# and destination formats match, copy the clipped rows directly; retain Pixman
+# for aliasing or format conversions.
+replace_once("src/bitmap.cpp",
+    "void Bitmap::BlitFast(int x, int y, Bitmap const & src, Rect const & src_rect, Opacity const & opacity) {\n"
+    "\tif (opacity.IsTransparent()) {\n"
+    "\t\treturn;\n"
+    "\t}\n\n"
+    "\tpixman_image_composite32(PIXMAN_OP_SRC,\n"
+    "\t\tsrc.bitmap.get(),\n"
+    "\t\tnullptr, bitmap.get(),\n"
+    "\t\tsrc_rect.x, src_rect.y,\n"
+    "\t\t0, 0,\n"
+    "\t\tx, y,\n"
+    "\t\tsrc_rect.width, src_rect.height);\n"
+    "}",
+    "void Bitmap::BlitFast(int x, int y, Bitmap const & src, Rect const & src_rect, Opacity const & opacity) {\n"
+    "\tif (opacity.IsTransparent()) return;\n"
+    "\n"
+    "\tif (&src != this && format.code_alpha() == src.format.code_alpha() && bpp() > 0) {\n"
+    "\t\tint sx = src_rect.x, sy = src_rect.y;\n"
+    "\t\tint dx = x, dy = y;\n"
+    "\t\tint w = src_rect.width, h = src_rect.height;\n"
+    "\t\tif (sx < 0) { int n = -sx; sx = 0; dx += n; w -= n; }\n"
+    "\t\tif (sy < 0) { int n = -sy; sy = 0; dy += n; h -= n; }\n"
+    "\t\tif (dx < 0) { int n = -dx; dx = 0; sx += n; w -= n; }\n"
+    "\t\tif (dy < 0) { int n = -dy; dy = 0; sy += n; h -= n; }\n"
+    "\t\tw = std::min(w, std::min(src.width() - sx, width() - dx));\n"
+    "\t\th = std::min(h, std::min(src.height() - sy, height() - dy));\n"
+    "\t\tif (w <= 0 || h <= 0) return;\n"
+    "\t\tconst size_t row_bytes = static_cast<size_t>(w) * static_cast<size_t>(bpp());\n"
+    "\t\tconst auto* source = static_cast<const uint8_t*>(src.pixels()) +\n"
+    "\t\t\tstatic_cast<size_t>(sy) * src.pitch() + static_cast<size_t>(sx) * src.bpp();\n"
+    "\t\tauto* target = static_cast<uint8_t*>(pixels()) +\n"
+    "\t\t\tstatic_cast<size_t>(dy) * pitch() + static_cast<size_t>(dx) * bpp();\n"
+    "\t\tfor (int row = 0; row < h; ++row) {\n"
+    "\t\t\tstd::memcpy(target, source, row_bytes);\n"
+    "\t\t\ttarget += pitch();\n"
+    "\t\t\tsource += src.pitch();\n"
+    "\t\t}\n"
+    "\t\treturn;\n"
+    "\t}\n"
+    "\n"
+    "\tpixman_image_composite32(PIXMAN_OP_SRC, src.bitmap.get(), nullptr, bitmap.get(),\n"
+    "\t\tsrc_rect.x, src_rect.y, 0, 0, x, y, src_rect.width, src_rect.height);\n"
+    "}");
+
 print("Applied native 400x240 viewport, proper two-screen composition, native-size touch UI, and faster framebuffer conversion.")
