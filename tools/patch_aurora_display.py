@@ -306,4 +306,12 @@ replace_once("src/bitmap.cpp",
     "\t\tsrc_rect.x, src_rect.y, 0, 0, x, y, src_rect.width, src_rect.height);\n"
     "}");
 
+# TilemapLayer::Draw runs several times per frame. Avoid two soft-float ceil()
+# calls on ARM946E-S; integer ceiling division is exact for positive dimensions.
+replace_once("src/tilemap_layer.cpp",
+    "\tint tiles_x = (int)ceil(Player::screen_width / (float)TILE_SIZE);\n"
+    "\tint tiles_y = (int)ceil(Player::screen_height / (float)TILE_SIZE);\n",
+    "\tint tiles_x = (Player::screen_width + TILE_SIZE - 1) / TILE_SIZE;\n"
+    "\tint tiles_y = (Player::screen_height + TILE_SIZE - 1) / TILE_SIZE;\n");
+
 print("Applied native 400x240 viewport, proper two-screen composition, native-size touch UI, and faster framebuffer conversion.")
