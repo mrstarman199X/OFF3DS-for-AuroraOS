@@ -364,6 +364,26 @@ replace_once("src/bitmap.cpp",
     "\t\tsrc_rect.x, src_rect.y, 0, 0, x, y, src_rect.width, src_rect.height);\n"
     "}");
 
+# Opaque sprite/image blits also bypass Pixman's generic compositor when safe.
+# This makes the common no-effect sprite path use the same clipped row-copy fast
+# path as opaque map tiles, while alpha-bearing sprites retain normal compositing.
+replace_once("src/bitmap.cpp",
+    "void Bitmap::Blit(int x, int y, Bitmap const& src, Rect const& src_rect, Opacity const& opacity, Bitmap::BlendMode blend_mode) {\n"
+    "\tif (opacity.IsTransparent()) {\n"
+    "\t\treturn;\n"
+    "\t}\n\n"
+    "\tauto mask = CreateMask(opacity, src_rect);",
+    "void Bitmap::Blit(int x, int y, Bitmap const& src, Rect const& src_rect, Opacity const& opacity, Bitmap::BlendMode blend_mode) {\n"
+    "\tif (opacity.IsTransparent()) {\n"
+    "\t\treturn;\n"
+    "\t}\n\n"
+    "\tif (&src != this && blend_mode == BlendMode::Default && opacity.IsOpaque() &&\n"
+    "\t\tsrc.GetImageOpacity() == ImageOpacity::Opaque) {\n"
+    "\t\tBlitFast(x, y, src, src_rect, opacity);\n"
+    "\t\treturn;\n"
+    "\t}\n\n"
+    "\tauto mask = CreateMask(opacity, src_rect);");
+
 # TilemapLayer::Draw runs several times per frame. Avoid two soft-float ceil()
 # calls on ARM946E-S; integer ceiling division is exact for positive dimensions.
 replace_once("src/tilemap_layer.cpp",
