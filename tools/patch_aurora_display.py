@@ -314,4 +314,20 @@ replace_once("src/tilemap_layer.cpp",
     "\tint tiles_x = (Player::screen_width + TILE_SIZE - 1) / TILE_SIZE;\n"
     "\tint tiles_y = (Player::screen_height + TILE_SIZE - 1) / TILE_SIZE;\n");
 
+# Missing graphics are not development placeholders. OFF intentionally uses
+# empty/black backgrounds in some scenes: use a solid black bitmap for missing
+# opaque background resources, and an empty transparent bitmap for missing
+# sprite/overlay resources. Never draw the generic checkerboard substitute.
+replace_regex_once("src/cache.cpp",
+    r"template<Material::Type T>\\s*BitmapRef DrawCheckerboard\\(\\)\\s*\\{.*?\\n\\t\\}",
+    r"""template<Material::Type T>
+    BitmapRef DrawCheckerboard() {
+        static_assert(Material::REND < T && T < Material::END, "Invalid material.");
+        const Spec& s = spec[T];
+        if (s.transparent) {
+            return Bitmap::Create(s.max_width, s.max_height, true);
+        }
+        return Bitmap::Create(s.max_width, s.max_height, Color(0, 0, 0, 255));
+    }""");
+
 print("Applied native 400x240 viewport, proper two-screen composition, native-size touch UI, and faster framebuffer conversion.")
